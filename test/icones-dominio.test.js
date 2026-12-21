@@ -67,3 +67,34 @@ test('domínio novo em fallback, README, netlify.toml e kit; antigo fora', () =>
   const toml = fs.readFileSync(path.join(root, 'netlify.toml'), 'utf8');
   assert.ok(toml.includes(`https://${NEW_DOMAIN}`), 'netlify.toml sem domínio novo');
 });
+
+test('regressão: cards de Benefícios renderizam SVG, nunca o nome do ícone', () => {
+  // Extrai os nomes de ícone declarados no array benefits da página de vendas.
+  const block = front.match(/const benefits = \[([\s\S]*?)\n  \];/);
+  assert.ok(block, 'array benefits não encontrado');
+  const names = [...block[1].matchAll(/\['([A-Za-z]+)',/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['qr', 'kanban', 'chart', 'wallet', 'edit', 'message']);
+
+  // O render precisa passar o nome por icon(); injetar b[0] cru (ou escapado)
+  // foi o defeito que exibia "qr", "kanban" etc. como texto no card.
+  assert.match(front, /class="ico" aria-hidden="true">' \+ icon\(b\[0\], 'ico-benefit'\) \+ '<\/div>/,
+    'card de benefício não renderiza icon(b[0])');
+  assert.doesNotMatch(front, /aria-hidden="true">' \+ (?:esc\()?b\[0\]\)? \+ '<\/div>/,
+    'card de benefício ainda injeta o nome do ícone como texto');
+  assert.match(css, /\.ico-benefit\{width:28px;height:28px\}/);
+  assert.doesNotMatch(css, /\.benefit \.ico\{font-size:/,
+    'regra antiga de ícone-texto voltou ao CSS');
+
+  // Executa ICON_PATHS + icon() reais: cada benefício vira <svg>, sem o nome.
+  const start = front.indexOf('const ICON_PATHS = {');
+  const end = front.indexOf('function brandSeal');
+  assert.ok(start >= 0 && end > start, 'ICON_PATHS/icon não encontrados');
+  const iconFn = new Function(front.slice(start, end) + '\nreturn icon;')();
+  for (const name of names) {
+    const svg = iconFn(name, 'ico-benefit');
+    assert.match(svg, /^<svg class="ico-svg ico-benefit" viewBox="0 0 24 24"/,
+      `benefício ${name} não renderizou SVG`);
+    assert.ok(svg.includes('</svg>'), `benefício ${name} sem fechamento SVG`);
+    assert.ok(!svg.includes('>' + name + '<'), `benefício ${name} exibiu o nome como texto`);
+  }
+});
