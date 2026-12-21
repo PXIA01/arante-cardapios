@@ -374,11 +374,13 @@ function confirmDialog(title, text, confirmLabel) {
 const PLAN_FALLBACK = [
   { id: 'empresarial', name: 'Empresarial', activation: 300, monthly: 99,
     features: ['Cardápio digital com QR Code na mesa', 'Pedidos em tempo real (kanban de atendimento)',
-      'Indicadores e mais vendidos', 'Financeiro e fechamento', 'Edição completa do cardápio',
+      'Pagamento online Pix/cartão ou no balcão', 'Indicadores e mais vendidos',
+      'Financeiro e fechamento', 'Edição completa do cardápio',
       'Mensagens prontas e automações de retorno'] },
   { id: 'enterprise', name: 'Enterprise', activation: 500, monthly: 147,
-    features: ['Tudo do Empresarial', 'Pagamento online Pix e cartão no cardápio',
-      'Site profissional do restaurante (pronto para o Google)', 'Agente de atendimento no cardápio'] }
+    features: ['Tudo do Empresarial, incluindo pagamento online Pix/cartão',
+      'Agente de atendimento no WhatsApp', 'Domínio próprio do restaurante',
+      'Site profissional com SEO no Google'] }
 ];
 function normalizePlans(data) {
   const list = asArray(data, ['plans', 'items', 'data']);
@@ -439,10 +441,10 @@ function hasFeature(name) {
   const f = planFeatures();
   if (Array.isArray(f)) return f.includes(name);
   if (f && typeof f === 'object' && name in f) return !!f[name];
-  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', site: 'siteOficial' };
+  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', whatsappAgent: 'agenteWhatsapp', site: 'siteOficial', customDomain: 'dominioProprio' };
   if (aliases[name] && aliases[name] in f) return !!f[aliases[name]];
   const enterprise = currentPlanId() === 'enterprise' && planStatus() === 'active';
-  const enterpriseOnly = ['onlinePayment', 'online_payment', 'payment', 'site', 'website', 'agent', 'aiAgent'];
+  const enterpriseOnly = ['site', 'website', 'agent', 'aiAgent', 'whatsappAgent', 'customDomain', 'seo'];
   return enterpriseOnly.includes(name) ? enterprise : true;
 }
 function isEnterprise() { return currentPlanId() === 'enterprise'; }
@@ -450,7 +452,7 @@ function upsellHtml(what) {
   return '<div class="upsell"><p class="eyebrow">Plano Enterprise</p>' +
     '<h3 style="margin:.5rem 0">' + esc(what) + '</h3>' +
     '<p class="muted">Disponível no Enterprise: ' + money(500) + ' de ativação + ' + money(147) +
-    '/mês, com pagamento online, site profissional e agente de atendimento.</p>' +
+    '/mês, com agente de atendimento no WhatsApp, domínio próprio, site profissional e SEO no Google.</p>' +
     '<button class="btn btn-gold" data-upgrade style="margin-top:1rem">Fazer upgrade para Enterprise</button></div>';
 }
 async function startCheckout(kind, plan, btn) {
@@ -558,7 +560,7 @@ async function viewSales() {
       '<p class="eyebrow center">Planos</p><h2 class="center" style="margin:.6rem 0 .8rem">Escolha como quer começar</h2>' +
       '<p class="center muted" style="max-width:620px;margin:0 auto 2.4rem">Ativação única + manutenção mensal. Os <strong style="color:var(--gold-2)">primeiros 30 dias de manutenção estão incluídos</strong> nos dois planos.</p>' +
       '<div class="grid grid-2" style="max-width:920px;margin-inline:auto;align-items:stretch">' +
-        planCard(emp, false, ['Pagamento online Pix/cartão', 'Site profissional no Google', 'Agente de atendimento']) +
+        planCard(emp, false, ['Agente de atendimento no WhatsApp', 'Domínio próprio', 'Site profissional e SEO no Google']) +
         planCard(ent, true, []) +
       '</div>' +
       '<p class="center muted small" style="margin-top:1.4rem">Já tem conta? <a href="/entrar">Entrar no painel</a></p>' +
@@ -569,10 +571,12 @@ async function viewSales() {
       '<div class="grid">' +
       faq('O cliente precisa baixar aplicativo?', 'Não. Ele escaneia o QR Code da mesa e o cardápio abre no navegador do celular, rápido e sem cadastro para pedir.') +
       faq('Como recebo os pedidos?', 'No painel, em um kanban: Novo → Aceito → Preparando → Pronto → Entregue. Você avança com um toque (ou arrastando) e o cliente acompanha o status pelo celular.') +
-      faq('O pagamento online cai direto na minha conta?', 'No Enterprise, o cliente paga Pix ou cartão pelo checkout da InfinitePay ligado à sua conta. Não fazemos split nem retemos o seu dinheiro: o recebimento é na sua conta, nas regras da InfinitePay.') +
-      faq('As mensagens de WhatsApp são automáticas?', 'As mensagens ficam prontas (confirmação, pedido pronto, cupom de retorno, aniversário) com prévia para você revisar e enviar pelo seu WhatsApp com um toque. Não enviamos nada automaticamente em seu nome.') +
-      faq('O site do Enterprise garante primeiro lugar no Google?', 'Ninguém pode garantir posição no Google. O site profissional é rápido, com seus dados, horários e cardápio organizados para o Google encontrar e mostrar seu restaurante — o que ajuda muito, sem promessa milagrosa.') +
-      faq('E depois dos 30 dias incluídos?', 'Você renova a manutenção mensal do seu plano (' + money(emp.monthly) + ' no Empresarial, ' + money(ent.monthly) + ' no Enterprise) pelo próprio painel. Se vencer, recursos como site, agente e pagamento online pausam até renovar — seu cardápio e seus dados continuam guardados.') +
+      faq('Como o cliente paga o pedido?', 'Nos dois planos, ao finalizar o pedido o cliente escolhe pagar online com Pix ou cartão pelo checkout da InfinitePay, ou pagar no balcão. O pedido só é marcado como pago depois da confirmação do pagamento.') +
+      faq('O pagamento online cai direto na minha conta?', 'Você configura seu handle InfinitePay no painel e o Pix/cartão dos clientes é direcionado para essa conta. Não fazemos split nem retemos o seu dinheiro: o recebimento segue as regras da InfinitePay.') +
+      faq('Como funciona o agente no WhatsApp?', 'No Enterprise, o agente responde dúvidas com os dados reais do restaurante — pratos, preços, horários e entrega — e manda o link do cardápio para o cliente fazer o pedido. A conexão do número é feita na implantação; perguntas sem resposta ficam registradas no painel para a equipe.') +
+      faq('As mensagens de WhatsApp são automáticas?', 'As mensagens de status ficam prontas (confirmação, pedido pronto, cupom de retorno, aniversário) com prévia para você revisar e enviar pelo seu WhatsApp com um toque.') +
+      faq('O Enterprise inclui domínio próprio e SEO?', 'Sim: domínio próprio, site profissional rápido com seus dados, horários e cardápio organizados para o Google encontrar seu restaurante, com status de implantação no painel. Ninguém pode garantir posição no Google, então não prometemos primeiro lugar.') +
+      faq('E depois dos 30 dias incluídos?', 'Você renova a manutenção mensal do seu plano (' + money(emp.monthly) + ' no Empresarial, ' + money(ent.monthly) + ' no Enterprise) pelo próprio painel. Se vencer, pedidos novos e recursos do plano pausam até renovar — seu cardápio e seus dados continuam guardados.') +
       faq('Posso trocar de plano depois?', 'Pode. O upgrade para o Enterprise é feito no painel, pagando a diferença de ativação definida no checkout.') +
       '</div></div></section>' +
     '</main>' + publicFooter();
@@ -978,7 +982,10 @@ async function viewPanel() {
       '<div class="nav-sep" style="border-top:1px solid var(--border-soft);margin:.7rem 0"></div>' +
       '<button id="logout-btn-2">' + icon('logout','ico-nav') + 'Sair</button></nav>' +
       '<main class="panel-main" id="panel-main">' +
-        (pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> Conclua o pagamento para liberar todos os recursos. ' +
+        (pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> ' +
+          ((rest.settings && rest.settings.demoMode)
+            ? 'Modo demonstração ligado: você já pode provar o pedido completo, com pedidos marcados como demonstração. Pague a ativação para vender de verdade. '
+            : 'Conclua o pagamento para liberar todos os recursos, ou carregue a demonstração em Ajustes para provar o fluxo. ') +
           '<button class="btn btn-gold btn-sm" id="pay-now" style="margin-left:.5rem">Pagar ativação</button></div>' : '') +
         (overdue ? '<div class="alert alert-error"><strong>Manutenção vencida.</strong> Site, agente e pagamento online ficam pausados até renovar. ' +
           '<button class="btn btn-gold btn-sm" id="renew-now" style="margin-left:.5rem">Renovar manutenção</button></div>' : '') +
@@ -1170,8 +1177,10 @@ function kanbanCard(o) {
     esc(agoText(orderWhen(o))) + (late ? ' · parado' : '') + '</span></div>' +
     '<div class="meta"><span class="badge">' + esc(orderPlace(o)) + '</span>' +
     '<span class="badge">' + esc(orderCustomer(o).name) + '</span>' +
-    (o.paymentStatus || o.paid ? '<span class="badge ' + (String(o.paymentStatus).toLowerCase() === 'paid' || o.paid ? 'badge-ok' : 'badge-warn') + '">' +
-      esc(String(o.paymentStatus).toLowerCase() === 'paid' || o.paid ? 'Pago' : 'A pagar') + '</span>' : '') + '</div>' +
+    (o.demo ? '<span class="badge badge-warn">Demonstração</span>' : '') +
+    '<span class="badge ' + (o.paymentStatus === 'pago' || o.paid ? 'badge-ok' : 'badge-warn') + '">' +
+      esc(o.paymentLabel || (o.paymentStatus === 'pago' || o.paid ? 'Pago online'
+        : o.paymentMethod === 'online' ? 'Aguardando pagamento online' : 'Pagar no balcão')) + '</span></div>' +
     '<ul>' + items.slice(0, 5).map((i) => '<li>' + num(pick(i, ['quantity', 'qty'], 1)) + '× ' +
       esc(pick(i, ['name', 'productName', 'title'], 'Item')) + '</li>').join('') +
       (items.length > 5 ? '<li>+ ' + (items.length - 5) + ' item(ns)…</li>' : '') + '</ul>' +
@@ -1227,7 +1236,8 @@ function orderDetailModal(o) {
   openModal(modalHead('Pedido #' + pick(o, ['code', 'number', 'id'], ''), orderPlace(o) + ' · ' + fmtDateTime(orderWhen(o))) +
     '<p><strong>' + esc(c.name) + '</strong>' + (c.phone ? ' · ' + esc(c.phone) : '') + '</p>' +
     '<p style="margin:.4rem 0"><span class="badge">' + esc(statusLabel(o.status)) + '</span> ' +
-    (o.paymentMethod ? '<span class="badge">' + esc(o.paymentMethod) + '</span>' : '') + '</p>' +
+    (o.demo ? '<span class="badge badge-warn">Demonstração</span> ' : '') +
+    '<span class="badge">' + esc(o.paymentLabel || (o.paymentMethod === 'online' ? 'Aguardando pagamento online' : 'Pagar no balcão')) + '</span></p>' +
     '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th>Qtd</th><th>Valor</th></tr></thead><tbody>' +
     items.map((i) => {
       const addons = asArray(i, ['addons', 'extras', 'options']);
@@ -1839,17 +1849,64 @@ async function tabCustomers(box) {
 
 /* ---------- Agente (Enterprise) ---------- */
 async function tabAgent(box) {
-  box.innerHTML = pageHead('Agente de atendimento', 'Perguntas dos clientes no cardápio e o que ele não soube responder.');
-  if (!hasFeature('agent')) {
-    box.innerHTML += upsellHtml('Atenda clientes no cardápio 24h com o agente');
+  box.innerHTML = pageHead('Agente no WhatsApp', 'Atendimento com dados reais, link do cardápio/pedido e perguntas registradas para a equipe.');
+  if (!hasFeature('whatsappAgent')) {
+    box.innerHTML += upsellHtml('Atenda clientes no WhatsApp com o agente');
     return;
   }
+  const rest = meRestaurant();
+  const ent = (rest.settings && rest.settings.enterprise) || {};
+  const wa = ent.whatsappAgent || {};
+  const domain = ent.customDomain || {};
+  const seo = ent.seo || {};
+  const statusLabel = (v) => ({ pendente: 'Pendente', pendente_conexao: 'Pendente de conexão',
+    em_implantacao: 'Em implantação', conectado: 'Conectado', ativo: 'Ativo', pausado: 'Pausado' })[v] || v || 'Pendente';
+  box.innerHTML += '<section class="card card-gold"><h3>Implantação Enterprise</h3>' +
+    '<div class="grid grid-3" style="margin-top:1rem">' +
+      '<div><p class="eyebrow">Agente no WhatsApp</p><p><strong>' + esc(statusLabel(wa.status)) + '</strong></p>' +
+      '<p class="muted small">' + esc(wa.phone || rest.whatsapp || 'Número ainda não configurado') + '</p></div>' +
+      '<div><p class="eyebrow">Domínio próprio</p><p><strong>' + esc(domain.domain || 'Ainda não definido') + '</strong></p>' +
+      '<p class="muted small">' + esc(statusLabel(domain.status)) + '</p></div>' +
+      '<div><p class="eyebrow">SEO no Google</p><p><strong>' + esc(statusLabel(seo.status)) + '</strong></p>' +
+      '<p class="muted small">' + esc([seo.city, seo.keywords].filter(Boolean).join(' · ') || 'Cidade e palavras-chave em Ajustes') + '</p></div>' +
+    '</div><p class="muted small" style="margin-top:1rem">O agente responde com pratos, preços, horários e entrega cadastrados e envia o link do cardápio para o cliente finalizar o pedido. ' +
+    'O envio automático oficial depende da conexão do número/provedor na implantação; enquanto isso, as conversas e perguntas sem resposta ficam registradas aqui.</p></section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Testar o agente</h3>' +
+    '<form id="agent-test" style="display:flex;gap:.6rem;margin-top:.8rem;flex-wrap:wrap">' +
+    '<input name="message" maxlength="500" placeholder="Ex.: quanto custa o prato destaque? vocês fazem delivery?" aria-label="Mensagem de teste" style="flex:1;min-width:240px">' +
+    '<button class="btn btn-gold" type="submit">Perguntar</button></form>' +
+    '<div id="agent-test-result" style="margin-top:.8rem"></div></section>' +
+    '<h3 style="margin:1.4rem 0 .8rem">Conversas e perguntas</h3>';
   const body = document.createElement('div');
   body.innerHTML = '<div class="spinner" role="status" aria-label="Carregando conversas"></div>';
   box.appendChild(body);
+  const testForm = $('#agent-test', box);
+  if (testForm) testForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const message = String(new FormData(testForm).get('message') || '').trim();
+    if (!message) return;
+    const result = $('#agent-test-result', box);
+    result.innerHTML = '<p class="muted">Perguntando…</p>';
+    try {
+      const data = await api('/api/public/' + encodeURIComponent(rest.slug) + '/whatsapp-agent',
+        { method: 'POST', body: { message: message, channel: 'whatsapp' } });
+      result.innerHTML = '<div class="alert alert-info" role="status">' + esc(data.answer || '') + '</div>';
+      setTimeout(() => { if (currentTab() === 'agente') tabAgent(box); }, 900);
+    } catch (err) { result.innerHTML = '<div class="alert alert-error" role="alert">' + esc(err.message) + '</div>'; }
+  };
   try {
-    const questions = asArray(await api('/api/agent/questions'), ['questions', 'items', 'data']);
-    body.innerHTML = questions.length
+    const data = await api('/api/agent/questions');
+    const questions = asArray(data, ['questions', 'items', 'data']);
+    const conversations = asArray(data, ['conversations']);
+    const convHtml = conversations.length
+      ? '<div class="grid grid-2" style="margin-bottom:1.1rem">' + conversations.slice(0, 12).map((c) =>
+          '<article class="card"><p><span class="badge">' + esc(c.channel === 'whatsapp' ? 'WhatsApp' : 'Cardápio') + '</span> ' +
+          (c.demo ? '<span class="badge badge-warn">Demonstração</span>' : '') + '</p>' +
+          '<p style="margin-top:.5rem"><strong>' + esc(c.message || '') + '</strong></p>' +
+          '<p class="muted" style="margin-top:.4rem">' + esc(c.answer || '') + '</p>' +
+          '<p class="muted small" style="margin-top:.5rem">' + fmtDateTime(c.createdAt) + '</p></article>').join('') + '</div>'
+      : '';
+    body.innerHTML = convHtml + (questions.length
       ? '<div class="grid grid-2">' + questions.map((q) =>
           '<article class="card"><p><strong>' + esc(pick(q, ['question', 'message', 'text'], '')) + '</strong></p>' +
           (pick(q, ['answer', 'reply', 'response'], null)
@@ -1857,7 +1914,7 @@ async function tabAgent(box) {
             : '<p style="margin-top:.5rem"><span class="badge badge-warn">Sem resposta</span> ' +
               '<span class="muted small">Cadastre essa informação no cardápio/ajustes para o agente aprender.</span></p>') +
           '<p class="muted small" style="margin-top:.6rem">' + fmtDateTime(pick(q, ['createdAt', 'date'], null)) + '</p></article>').join('') + '</div>'
-      : '<div class="empty">Nenhuma pergunta ainda. O agente responde no cardápio público usando seus pratos, horários e informações cadastradas.</div>';
+      : (conversations.length ? '' : '<div class="empty">Nenhuma conversa ainda. Teste o agente acima ou aguarde clientes chamarem no WhatsApp.</div>'));
   } catch (e) {
     body.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>';
   }
@@ -1973,10 +2030,10 @@ async function tabPlans(box) {
         (!isEnterprise() ? '<button class="btn btn-ghost" data-upgrade>' +
           (pending ? 'Ativar já no Enterprise' : 'Fazer upgrade para Enterprise') + '</button>' : '') +
       '</div><p class="muted small" style="margin-top:.9rem">Os primeiros 30 dias de manutenção estão incluídos na ativação. ' +
-      'Se a manutenção vencer, pedidos novos, site, agente e pagamento online pausam até renovar; cardápio e dados ficam guardados.</p></section>' +
+      'Se a manutenção vencer, pedidos novos e recursos do plano pausam até renovar; cardápio e dados ficam guardados.</p></section>' +
     '<div class="grid grid-2" style="margin-top:1.1rem;align-items:stretch">' +
       plans.map((p) => planCard(p, p.id === 'enterprise', p.id === 'empresarial'
-        ? ['Pagamento online Pix/cartão', 'Site profissional no Google', 'Agente de atendimento'] : [])).join('') +
+        ? ['Agente de atendimento no WhatsApp', 'Domínio próprio', 'Site profissional e SEO no Google'] : [])).join('') +
     '</div>' +
     (history.length ? '<section class="card" style="margin-top:1.1rem"><h3>Histórico de pagamentos</h3>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>' +
@@ -2016,7 +2073,15 @@ async function tabSettings(box) {
   const rest = Object.assign({}, meRestaurant(), s);
   const logo = safeUrl(pick(rest, ['logo', 'logoUrl'], ''));
   const cover = safeUrl(pick(rest, ['cover', 'coverUrl'], ''));
-  const cfg = s.orderConfig || s.config || s;
+  const settingsObj = s.settings || s;
+  const cfg = settingsObj.orderConfig || s.orderConfig || s.config || {};
+  const entCfg = settingsObj.enterprise || {};
+  const waCfg = entCfg.whatsappAgent || {};
+  const domainCfg = entCfg.customDomain || {};
+  const seoCfg = entCfg.seo || {};
+  const statusOptions = (current) => [['pendente', 'Pendente'], ['pendente_conexao', 'Pendente de conexão'],
+    ['em_implantacao', 'Em implantação'], ['conectado', 'Conectado'], ['ativo', 'Ativo'], ['pausado', 'Pausado']]
+    .map(([v, l]) => '<option value="' + v + '"' + (current === v ? ' selected' : '') + '>' + l + '</option>').join('');
   box.innerHTML = pageHead('Ajustes', 'Marca, horários e regras dos pedidos.') +
     '<form id="settings-form"><div id="settings-error"></div>' +
     '<section class="card"><h3>Identidade do restaurante</h3><div style="height:.8rem"></div>' +
@@ -2042,25 +2107,46 @@ async function tabSettings(box) {
       '<label class="check"><input type="checkbox" name="acceptTable" ' + (cfg.acceptTable !== false ? 'checked' : '') + '><span>Aceitar pedidos na mesa (QR Code)</span></label>' +
       '<label class="check"><input type="checkbox" name="acceptPickup" ' + (cfg.acceptPickup !== false ? 'checked' : '') + '><span>Aceitar retirada no balcão</span></label>' +
       '<label class="check"><input type="checkbox" name="acceptDelivery" ' + (cfg.acceptDelivery ? 'checked' : '') + '><span>Aceitar delivery</span></label>' +
-      '<label class="check"><input type="checkbox" name="open" ' + (cfg.open !== false && cfg.isOpen !== false ? 'checked' : '') + '><span>Restaurante aberto para pedidos agora</span></label>' +
+      '<label class="check"><input type="checkbox" name="open" ' + (cfg.acceptOrders !== false && cfg.open !== false && cfg.isOpen !== false ? 'checked' : '') + '><span>Restaurante aberto para pedidos agora</span></label>' +
+      '<label class="check"><input type="checkbox" name="demoMode" ' + (settingsObj.demoMode ? 'checked' : '') + '><span>Modo demonstração (provar pedido completo antes da ativação; pedidos marcados como demonstração)</span></label>' +
       '<div class="form-row" style="margin-top:.8rem">' +
-        field('Taxa de entrega (R$)', '<input name="deliveryFee" type="number" step="0.01" min="0" value="' + esc(num(cfg.deliveryFee)) + '">') +
-        field('Pedido mínimo (R$)', '<input name="minOrder" type="number" step="0.01" min="0" value="' + esc(num(cfg.minOrder)) + '">') +
+        field('Taxa de entrega (R$)', '<input name="deliveryFee" type="number" step="0.01" min="0" value="' + esc(cents(cfg.deliveryFeeCents) !== null ? cents(cfg.deliveryFeeCents) : num(cfg.deliveryFee)) + '">') +
+        field('Pedido mínimo (R$)', '<input name="minOrder" type="number" step="0.01" min="0" value="' + esc(cents(cfg.minOrderCents) !== null ? cents(cfg.minOrderCents) : num(cfg.minOrder)) + '">') +
       '</div>' +
       field('Tempo estimado (minutos)', '<input name="estimatedMinutes" type="number" min="1" max="240" value="' + esc(num(cfg.estimatedMinutes, 35)) + '">') +
     '</section>' +
-    '<section class="card" style="margin-top:1.1rem"><h3>Pagamento online e site ' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Pagamento online</h3>' +
+      '<p class="muted" style="margin:.5rem 0 1rem">Incluído no Empresarial e no Enterprise: ao finalizar, o cliente escolhe pagar online com Pix/cartão ou pagar no balcão.</p>' +
+      field('Handle InfinitePay', '<input name="infinitepayHandle" maxlength="60" value="' + esc(settingsObj.infinitepayHandle || pick(s, ['infinitepayHandle', 'infinitePayHandle', 'paymentHandle'], '')) + '" placeholder="$seurestaurante">',
+        'É para essa conta que o Pix/cartão dos clientes é direcionado. Sem handle próprio, usa a conta da plataforma.') +
+    '</section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Enterprise: agente no WhatsApp, domínio e SEO ' +
       (isEnterprise() ? '' : '<span class="badge">Enterprise</span>') + '</h3>' +
       (isEnterprise()
-        ? '<div style="height:.8rem"></div><div class="form-row">' +
-          field('Handle InfinitePay', '<input name="infinitepayHandle" maxlength="60" value="' + esc(pick(s, ['infinitepayHandle', 'infinitePayHandle', 'paymentHandle'], '')) + '" placeholder="$seurestaurante">',
-            'É para essa conta que o Pix/cartão dos clientes é direcionado.') +
-          field('Status do site', '<select name="siteEnabled"><option value="true"' + (s.siteEnabled !== false ? ' selected' : '') + '>Publicado</option>' +
-            '<option value="false"' + (s.siteEnabled === false ? ' selected' : '') + '>Pausado</option></select>') +
+        ? '<div style="height:.8rem"></div>' +
+          '<label class="check"><input type="checkbox" name="agentEnabled" ' + (waCfg.enabled !== false ? 'checked' : '') + '><span>Agente de atendimento no WhatsApp ligado</span></label>' +
+          '<div class="form-row" style="margin-top:.8rem">' +
+          field('Número do agente (WhatsApp)', '<input name="agentPhone" maxlength="20" value="' + esc(waCfg.phone || rest.whatsapp || '') + '" placeholder="(92) 99999-9999">') +
+          field('Status da conexão', '<select name="agentStatus">' + statusOptions(waCfg.status || 'pendente_conexao') + '</select>',
+            'O envio automático oficial depende da conexão do número/provedor.') +
+          '</div><div class="form-row">' +
+          field('Provedor', '<select name="agentProvider">' +
+            [['nao_conectado', 'Ainda não conectado'], ['meta_cloud', 'Meta Cloud API'], ['provedor_parceiro', 'Provedor parceiro']]
+              .map(([v, l]) => '<option value="' + v + '"' + ((waCfg.provider || 'nao_conectado') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>') +
+          field('Saudação do agente', '<input name="agentGreeting" maxlength="300" value="' + esc(waCfg.greeting || '') + '" placeholder="Olá! Como posso ajudar?">') +
+          '</div><div class="form-row">' +
+          field('Domínio próprio', '<input name="customDomain" maxlength="120" value="' + esc(domainCfg.domain || '') + '" placeholder="cardapio.seurestaurante.com.br">') +
+          field('Status do domínio', '<select name="domainStatus">' + statusOptions(domainCfg.status || 'pendente') + '</select>') +
+          '</div><div class="form-row">' +
+          field('Status do SEO no Google', '<select name="seoStatus">' + statusOptions(seoCfg.status || 'pendente') + '</select>') +
+          field('Cidade do SEO', '<input name="seoCity" maxlength="80" value="' + esc(seoCfg.city || '') + '" placeholder="Manaus">') +
           '</div>' +
+          field('Palavras-chave do SEO', '<input name="seoKeywords" maxlength="300" value="' + esc(seoCfg.keywords || '') + '" placeholder="restaurante em Manaus, delivery, almoço">') +
+          field('Status do site profissional', '<select name="siteEnabled"><option value="true"' + ((!settingsObj.site || settingsObj.site.enabled !== false) ? ' selected' : '') + '>Publicado</option>' +
+            '<option value="false"' + ((settingsObj.site && settingsObj.site.enabled === false) ? ' selected' : '') + '>Pausado</option></select>') +
           (rest.slug ? '<p class="muted small">Site: <a href="/site/' + esc(rest.slug) + '" target="_blank" rel="noopener">' +
             esc(location.origin + '/site/' + rest.slug) + '</a></p>' : '')
-        : '<p class="muted" style="margin:.6rem 0 1rem">Pagamento online Pix/cartão, site profissional e agente de atendimento fazem parte do Enterprise.</p>' +
+        : '<p class="muted" style="margin:.6rem 0 1rem">Agente de atendimento no WhatsApp, domínio próprio, site profissional e SEO no Google fazem parte do Enterprise.</p>' +
           '<button type="button" class="btn btn-gold" data-upgrade>Fazer upgrade para Enterprise</button>') +
     '</section>' +
     '<button class="btn btn-gold btn-block" type="submit" style="margin-top:1.2rem">Salvar ajustes</button></form>' +
@@ -2098,9 +2184,28 @@ async function tabSettings(box) {
     };
     if (form.logoFile.dataset.value) payload.logo = form.logoFile.dataset.value;
     if (form.coverFile.dataset.value) payload.cover = form.coverFile.dataset.value;
+    payload.demoMode = fd.get('demoMode') === 'on';
+    payload.infinitepayHandle = String(fd.get('infinitepayHandle') || '').trim();
     if (isEnterprise()) {
-      payload.infinitepayHandle = String(fd.get('infinitepayHandle') || '').trim();
       payload.siteEnabled = fd.get('siteEnabled') === 'true';
+      payload.enterprise = {
+        whatsappAgent: {
+          enabled: fd.get('agentEnabled') === 'on',
+          phone: String(fd.get('agentPhone') || '').trim(),
+          status: String(fd.get('agentStatus') || 'pendente_conexao'),
+          provider: String(fd.get('agentProvider') || 'nao_conectado'),
+          greeting: String(fd.get('agentGreeting') || '').trim()
+        },
+        customDomain: {
+          domain: String(fd.get('customDomain') || '').trim(),
+          status: String(fd.get('domainStatus') || 'pendente')
+        },
+        seo: {
+          status: String(fd.get('seoStatus') || 'pendente'),
+          city: String(fd.get('seoCity') || '').trim(),
+          keywords: String(fd.get('seoKeywords') || '').trim()
+        }
+      };
     }
     try {
       session.settings = await api('/api/settings', { method: 'PUT', body: payload }) || payload;
@@ -2159,7 +2264,7 @@ function publicDataNormalize(data) {
 }
 function publicHasFeature(pub, name) {
   const f = pub.features || {};
-  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', site: 'siteOficial' };
+  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', whatsappAgent: 'agenteWhatsapp', site: 'siteOficial', customDomain: 'dominioProprio' };
   if (Array.isArray(f)) return f.includes(name) || f.includes(aliases[name]);
   if (f && name in f) return !!f[name];
   if (aliases[name] && aliases[name] in f) return !!f[aliases[name]];
@@ -2190,10 +2295,11 @@ async function viewPublicMenu(slug) {
   const logo = safeUrl(pick(r, ['logo', 'logoUrl'], ''));
   const cover = safeUrl(pick(r, ['cover', 'coverUrl'], ''));
   const cfg = pub.config || {};
+  const demoMode = r.demoMode === true;
   const accepting = r.acceptingOrders !== false && cfg.acceptOrders !== false;
-  const isOpen = accepting && r.openNow !== false;
-  const pausedMessage = r.pausedMessage ||
-    (!accepting ? 'Os pedidos online estão pausados no momento. Chama a gente no WhatsApp que atendemos você.' : '');
+  const isOpen = accepting;
+  const pausedMessage = accepting ? '' : (r.pausedMessage ||
+    'Os pedidos online estão pausados no momento. Chama a gente no WhatsApp que atendemos você.');
   const minOrder = cents(cfg.minOrderCents) !== null ? cents(cfg.minOrderCents) : num(cfg.minOrder);
   const deliveryFee = cents(cfg.deliveryFeeCents) !== null ? cents(cfg.deliveryFeeCents) : num(cfg.deliveryFee);
   const cart = [];
@@ -2218,9 +2324,12 @@ async function viewPublicMenu(slug) {
             .filter(Boolean).map(esc).join(' · ') + '</p>' +
         '<p style="margin-top:.7rem"><span class="badge ' + (isOpen ? 'badge-ok' : 'badge-danger') + '">' +
           (isOpen ? 'Aberto para pedidos' : 'Fechado no momento') + '</span>' +
+          (demoMode ? ' <span class="badge badge-warn">Modo demonstração</span>' : '') +
           (cfg.estimatedMinutes ? ' <span class="badge">' + esc(cfg.estimatedMinutes) + ' min</span>' : '') +
           (minOrder ? ' <span class="badge">Mínimo ' + money(minOrder) + '</span>' : '') + '</p>' +
       '</div></section>' +
+    (demoMode ? '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
+      '<div class="alert alert-info" role="status"><strong>Modo demonstração:</strong> faça o pedido completo para testar — ele fica marcado como demonstração.</div></div>' : '') +
     (pausedMessage ? '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
       '<div class="alert alert-info" role="status">' + esc(pausedMessage) + '</div></div>' : '') +
     '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
@@ -2231,8 +2340,8 @@ async function viewPublicMenu(slug) {
     '</div></nav>' +
     '<main class="menu-wrap" id="menu-body"></main>' +
     '<button class="btn btn-brand cart-fab" id="cart-fab" hidden></button>' +
-    (publicHasFeature(pub, 'agent')
-      ? '<button class="btn btn-ghost chat-fab" id="agent-fab" aria-label="Falar com o atendente virtual">' + icon('agent') + 'Atendente</button>' : '') +
+    (publicHasFeature(pub, 'whatsappAgent')
+      ? '<button class="btn btn-ghost chat-fab" id="agent-fab" aria-label="Falar com o agente no WhatsApp">' + icon('message') + 'WhatsApp</button>' : '') +
     '<footer class="footer"><div class="wrap center">Cardápio digital por <a href="/">Arante Softwares — Cardápios Inteligentes</a></div></footer>';
   $('#menu-burger').onclick = () => openDrawer(
     '<div class="drawer-head"><span class="brand-mark">' + brandSeal(logo) +
@@ -2304,7 +2413,7 @@ async function viewPublicMenu(slug) {
     const media = productMedia(p);
     const addons = productAddons(p);
     const paused = !isOpen;
-    const pausedText = pausedMessage || 'O restaurante está fechado para pedidos agora. Chama a gente no WhatsApp que atendemos você.';
+    const pausedText = pausedMessage || 'O restaurante está fechado ou com pedidos desligados agora. Chama a gente no WhatsApp que atendemos você.';
     const dis = paused ? ' disabled aria-disabled="true"' : '';
     let qty = 1;
     const m = openModal(modalHead(p.name, p.description || '') +
@@ -2361,6 +2470,7 @@ async function viewPublicMenu(slug) {
     if (!types.length) types.push(['retirada', 'Retirada']);
     let type = mesa && cfg.acceptTable !== false ? 'mesa' : types[0][0];
     let coupon = null;
+    let paymentMethod = publicHasFeature(pub, 'onlinePayment') ? 'online' : 'balcao';
     const m = openModal(modalHead('Seu pedido', name) +
       '<div id="checkout-error"></div>' +
       '<div id="cart-lines"></div>' +
@@ -2378,12 +2488,20 @@ async function viewPublicMenu(slug) {
         '<button type="button" class="btn btn-ghost" id="apply-coupon">Aplicar</button></div>' +
       '<p id="coupon-msg" class="small" style="margin-top:.4rem"></p>' +
       field('Observação do pedido', '<input name="notes" maxlength="240" placeholder="Algum recado para a cozinha?">') +
-      '<div class="totals" id="checkout-totals"></div>' +
-      '<button class="btn btn-brand btn-block" type="submit" id="send-order">Enviar pedido</button>' +
-      '<p class="muted small center" style="margin-top:.7rem">' +
+      '<fieldset class="payment-choice"><legend>Como você quer pagar?</legend>' +
         (publicHasFeature(pub, 'onlinePayment')
-          ? 'Depois de enviar, você pode pagar online com Pix ou cartão.'
-          : 'O pagamento é feito no restaurante (Pix, cartão ou dinheiro).') + '</p>' +
+          ? '<label class="payment-option"><input type="radio" name="paymentMethod" value="online" checked>' +
+            '<span><strong>' + icon('pix','ico-inline') + ' Pagar online</strong>' +
+            '<small>Pix ou cartão no checkout seguro. O pedido só marca pago após a confirmação.</small></span></label>'
+          : '') +
+        '<label class="payment-option"><input type="radio" name="paymentMethod" value="balcao"' +
+          (publicHasFeature(pub, 'onlinePayment') ? '' : ' checked') + '>' +
+          '<span><strong>' + icon('wallet','ico-inline') + ' Pagar no balcão</strong>' +
+          '<small>Envia o pedido agora e você paga no restaurante.</small></span></label>' +
+      '</fieldset>' +
+      '<div class="totals" id="checkout-totals"></div>' +
+      '<button class="btn btn-brand btn-block" type="submit" id="send-order">Finalizar pedido</button>' +
+      '<p class="muted small center" style="margin-top:.7rem" id="payment-help"></p>' +
       '</form>', true);
     const form = $('#checkout-form', m);
     const totals = () => {
@@ -2418,6 +2536,8 @@ async function viewPublicMenu(slug) {
         (t.fee ? '<div class="row"><span>Taxa de entrega</span><span>' + money(t.fee) + '</span></div>' : '') +
         (t.discount ? '<div class="row"><span>Desconto do cupom</span><span>− ' + money(t.discount) + '</span></div>' : '') +
         '<div class="row grand"><span>Total</span><span>' + money(t.total) + '</span></div>';
+      const sendBtn = $('#send-order', m);
+      if (sendBtn && !sendBtn.disabled) sendBtn.textContent = 'Finalizar pedido · ' + money(t.total);
     };
     const renderTypeFields = () => {
       $('#table-field', m).innerHTML = type === 'mesa' && !mesa
@@ -2426,6 +2546,18 @@ async function viewPublicMenu(slug) {
         ? field('Endereço de entrega *', '<input name="address" required maxlength="200" placeholder="Rua, número, bairro e referência">') : '';
       renderTotals();
     };
+    const renderPayment = () => {
+      const help = $('#payment-help', m);
+      const btn = $('#send-order', m);
+      if (help) help.textContent = paymentMethod === 'online'
+        ? 'Ao finalizar, abrimos o checkout para pagar com Pix ou cartão. Se não concluir, o pedido fica aguardando pagamento e você pode tentar de novo ou trocar para o balcão.'
+        : 'Ao finalizar, seu pedido vai direto para a cozinha e você paga no balcão.';
+      if (btn) btn.textContent = 'Finalizar pedido · ' + money(totals().total);
+    };
+    $$('input[name="paymentMethod"]', m).forEach((radio) => radio.onchange = () => {
+      paymentMethod = radio.value;
+      renderPayment();
+    });
     $$('#type-seg button', m).forEach((b) => b.onclick = () => {
       type = b.dataset.type;
       $$('#type-seg button', m).forEach((x) => x.classList.toggle('active', x === b));
@@ -2452,6 +2584,7 @@ async function viewPublicMenu(slug) {
     };
     renderCart();
     renderTypeFields();
+    renderPayment();
     form.onsubmit = async (e) => {
       e.preventDefault();
       const fd = new FormData(form);
@@ -2469,11 +2602,12 @@ async function viewPublicMenu(slug) {
         customerPhone: String(fd.get('customerPhone') || '').trim(),
         address: String(fd.get('address') || '').trim(),
         coupon: String(fd.get('coupon') || '').trim().toUpperCase() || undefined,
+        paymentMethod: paymentMethod,
         notes: String(fd.get('notes') || '').trim(),
         items: cart.map((i) => ({ productId: i.productId, quantity: i.qty, addons: i.addons, notes: i.notes }))
       };
       const btn = $('#send-order', m);
-      setBusy(btn, true, 'Enviando pedido…');
+      setBusy(btn, true, paymentMethod === 'online' ? 'Finalizando e abrindo checkout…' : 'Finalizando pedido…');
       try {
         const data = await api('/api/public/' + encodeURIComponent(slug) + '/orders', { method: 'POST', body: payload });
         const order = (data && (data.order || data)) || {};
@@ -2481,25 +2615,55 @@ async function viewPublicMenu(slug) {
         const token = pick(order, ['token', 'trackingToken', 'accessToken'], pick(data || {}, ['token'], ''));
         cart.length = 0;
         updateFab();
+        if (paymentMethod === 'online') {
+          try {
+            const pay = await api('/api/public/' + encodeURIComponent(slug) + '/orders/' +
+              encodeURIComponent(code) + '/pay', { method: 'POST', body: { token: token } });
+            const url = pick(pay || {}, ['checkoutUrl', 'url', 'paymentUrl'], '');
+            if (url && safeUrl(url)) { location.href = url; return; }
+            throw new Error('O checkout não abriu agora.');
+          } catch (payErr) {
+            closeModal();
+            toast('Pedido criado e aguardando pagamento. Tente pagar de novo ou troque para o balcão.', true);
+            viewTracking(slug, code, token, pub);
+            return;
+          }
+        }
         closeModal();
+        toast('Pedido enviado! Pague no balcão.');
         viewTracking(slug, code, token, pub);
       } catch (err) {
         showError($('#checkout-error', m), err);
         setBusy(btn, false);
+        renderPayment();
       }
     };
   }
 
   const agentFab = $('#agent-fab');
-  if (agentFab) agentFab.onclick = () => agentChatModal(slug, name);
+  if (agentFab) agentFab.onclick = () => agentChatModal(slug, name, pub);
   /* Se voltou de um pedido (link de acompanhamento), abre o status. */
   const trackCode = params.get('pedido');
   const trackToken = params.get('token');
-  if (trackCode) viewTracking(slug, trackCode, trackToken || '', pub);
+  const paymentNsu = params.get('order_nsu');
+  if (trackCode && paymentNsu) {
+    api('/api/payment/status?order_nsu=' + encodeURIComponent(paymentNsu) +
+      (params.get('transaction_nsu') ? '&transaction_nsu=' + encodeURIComponent(params.get('transaction_nsu')) : '') +
+      (params.get('slug') ? '&slug=' + encodeURIComponent(params.get('slug')) : ''))
+      .catch(() => null)
+      .then(() => viewTracking(slug, trackCode, trackToken || '', pub));
+  } else if (trackCode) viewTracking(slug, trackCode, trackToken || '', pub);
 }
 
-function agentChatModal(slug, restaurantName) {
-  const m = openModal(modalHead('Atendente virtual', restaurantName + ' · responde com base no cardápio e nas informações da casa.') +
+function agentChatModal(slug, restaurantName, pub) {
+  const r = (pub && pub.restaurant) || {};
+  const wa = r.enterprise && r.enterprise.whatsappAgent || {};
+  const phone = wa.phone || r.whatsapp || '';
+  const connected = ['conectado', 'ativo'].includes(String(wa.status || '').toLowerCase());
+  const m = openModal(modalHead('Agente no WhatsApp', restaurantName + ' · responde com dados reais e manda o link do cardápio/pedido.') +
+    (phone ? '<p style="margin-bottom:.8rem"><a class="btn btn-brand btn-block" target="_blank" rel="noopener" href="' +
+      esc(waLink(phone, 'Olá! Quero ver o cardápio e fazer um pedido.')) + '">' + icon('message') +
+      (connected ? 'Conversar no WhatsApp' : 'Chamar no WhatsApp') + '</a></p>' : '') +
     '<div class="chat-box" id="chat-box"><div class="chat-msg">Olá! Posso ajudar com o cardápio, horários, entrega e pagamento. O que você quer saber?</div></div>' +
     '<form id="chat-form" style="display:flex;gap:.6rem;margin-top:.8rem">' +
     '<input id="chat-input" maxlength="500" placeholder="Pergunte aqui…" aria-label="Sua pergunta" autocomplete="off">' +
@@ -2522,7 +2686,8 @@ function agentChatModal(slug, restaurantName) {
     addMsg(message, true);
     const typing = addMsg('Digitando…', false);
     try {
-      const data = await api('/api/public/' + encodeURIComponent(slug) + '/agent', { method: 'POST', body: { message: message } });
+      const data = await api('/api/public/' + encodeURIComponent(slug) + '/whatsapp-agent',
+        { method: 'POST', body: { message: message, channel: 'whatsapp' } });
       typing.textContent = pick(data || {}, ['reply', 'answer', 'message', 'text'],
         'Não consegui responder agora. Chame a equipe pelo WhatsApp do restaurante, por favor.');
     } catch (err) {
@@ -2532,7 +2697,7 @@ function agentChatModal(slug, restaurantName) {
   };
 }
 
-/* Acompanhamento do pedido com polling + pagamento online (Enterprise) */
+/* Acompanhamento do pedido com polling + pagamento online/balcão */
 function viewTracking(slug, code, token, pub) {
   const name = pick(pub.restaurant, ['restaurantName', 'name'], 'Restaurante');
   let timer = null;
@@ -2550,7 +2715,8 @@ function viewTracking(slug, code, token, pub) {
       const status = normStatus(order.status);
       const steps = ['novo', 'aceito', 'preparando', 'pronto', 'entregue'];
       const idx = steps.indexOf(status);
-      const paid = order.paid === true || String(order.paymentStatus || '').toLowerCase() === 'paid';
+      const paid = order.paid === true || ['paid', 'pago'].includes(String(order.paymentStatus || '').toLowerCase());
+      const awaitingOnline = !paid && order.paymentMethod === 'online' && status !== 'cancelado';
       const canPay = publicHasFeature(pub, 'onlinePayment') && !paid && status !== 'cancelado';
       body.innerHTML =
         (status === 'cancelado'
@@ -2565,9 +2731,18 @@ function viewTracking(slug, code, token, pub) {
             money(orderItemTotal(i)) + '</td></tr>').join('') +
         '</tbody></table></div>' +
         '<div class="totals"><div class="row grand"><span>Total</span><span>' + money(orderTotal(order)) + '</span></div></div>' +
-        (paid ? '<p class="center"><span class="badge badge-ok">' + icon('check','ico-inline') + 'Pago</span></p>' : '') +
+        '<p class="center">' + (order.demo ? '<span class="badge badge-warn">Pedido de demonstração</span> ' : '') +
+          '<span class="badge ' + (paid ? 'badge-ok' : 'badge-warn') + '">' +
+          (paid ? icon('check','ico-inline') + ' ' : '') +
+          esc(order.paymentLabel || (paid ? 'Pago online' : awaitingOnline ? 'Aguardando pagamento online' : 'Pagar no balcão')) +
+          '</span></p>' +
+        (awaitingOnline ? '<div class="alert alert-info" role="status" style="margin-top:1rem">Seu pedido está aguardando o pagamento online. ' +
+          'Você pode tentar de novo ou trocar para pagar no balcão, sem perder o pedido.</div>' : '') +
         '<div style="display:grid;gap:.6rem;margin-top:1rem">' +
-          (canPay ? '<button class="btn btn-brand btn-block" id="pay-order">' + icon('pix') + 'Pagar online com Pix ou cartão</button>' : '') +
+          (canPay ? '<button class="btn btn-brand btn-block" id="pay-order">' + icon('pix') +
+            (awaitingOnline ? 'Tentar pagar online de novo' : 'Pagar online com Pix ou cartão') + '</button>' : '') +
+          (awaitingOnline ? '<button class="btn btn-ghost btn-block" id="pay-counter">' + icon('wallet') +
+            'Trocar para pagar no balcão</button>' : '') +
           '<button class="btn btn-ghost btn-block" id="copy-track">Copiar link de acompanhamento</button>' +
           '<button class="btn btn-ghost btn-block" data-close-modal>Voltar ao cardápio</button>' +
         '</div>';
@@ -2582,6 +2757,17 @@ function viewTracking(slug, code, token, pub) {
           toast('O link de pagamento não veio. Tente de novo ou pague no restaurante.', true);
         } catch (e) { toast(e.message, true); }
         setBusy(payBtn, false);
+      };
+      const counterBtn = $('#pay-counter', body);
+      if (counterBtn) counterBtn.onclick = async () => {
+        setBusy(counterBtn, true, 'Trocando…');
+        try {
+          await api('/api/public/' + encodeURIComponent(slug) + '/orders/' +
+            encodeURIComponent(code) + '/payment-method',
+            { method: 'POST', body: { token: token, paymentMethod: 'balcao' } });
+          toast('Pronto: você paga no balcão.');
+          load();
+        } catch (e) { toast(e.message, true); setBusy(counterBtn, false); }
       };
       $('#copy-track', body).onclick = () => copyText(
         location.origin + '/cardapio/' + slug + '?pedido=' + encodeURIComponent(code) +

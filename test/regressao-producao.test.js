@@ -74,7 +74,7 @@ function makeApp() {
   return { call, register, activate };
 }
 
-test('seed pendente: preço/disponibilidade corretos no público, QR presente, pedido com erro claro', async () => {
+test('seed pendente: modo demonstração prova pedido completo marcado demo', async () => {
   const h = makeApp();
   const r = await h.register('empresarial'); // pendente de ativação paga
   const seed = await h.call('POST', '/api/seed', { cookie: r.cookie, body: { demo: true } });
@@ -92,8 +92,10 @@ test('seed pendente: preço/disponibilidade corretos no público, QR presente, p
   const tambaqui = pub.body.products.find((p) => p.name === 'Tambaqi na brasa');
   assert.equal(tambaqui.priceCents, 7990);
   assert.equal(tambaqui.priceLabel, 'R$ 79,90');
-  assert.equal(pub.body.restaurant.acceptingOrders, false);
-  assert.match(pub.body.restaurant.pausedMessage, /pausando os pedidos/);
+  assert.equal(pub.body.restaurant.demoMode, true);
+  assert.equal(pub.body.restaurant.acceptingOrders, true);
+  assert.equal(pub.body.restaurant.pausedMessage, '');
+  assert.equal(pub.body.features.pagamentoOnline, true);
 
   // QR da mesa existe mesmo pendente (imprimir cartão não depende do plano).
   const tables = await h.call('GET', '/api/tables', { cookie: r.cookie });
@@ -103,7 +105,7 @@ test('seed pendente: preço/disponibilidade corretos no público, QR presente, p
     assert.match(t.url, new RegExp(`\\?mesa=${t.code}$`));
   }
 
-  // Pedido público pendente: recusado com mensagem clara, não "esgotado".
+  // Pedido de demonstração: fluxo completo liberado, marcado demo.
   const order = await h.call('POST', `/api/public/${r.slug}/orders`, {
     body: {
       type: 'mesa', table: 'MESA-1', mesa: 'MESA-1',
@@ -111,9 +113,10 @@ test('seed pendente: preço/disponibilidade corretos no público, QR presente, p
       items: [{ productId: tambaqui.id, quantity: 1, addons: [], notes: '' }],
     },
   });
-  assert.equal(order.status, 403);
-  assert.equal(order.body.error, 'orders_paused');
-  assert.match(order.body.message, /pausando os pedidos/);
+  assert.equal(order.status, 201, JSON.stringify(order.body));
+  assert.equal(order.body.order.demo, true);
+  assert.equal(order.body.order.paymentMethod, 'balcao');
+  assert.equal(order.body.order.paymentLabel, 'Pagar no balcão');
 });
 
 test('plano ativo: pedido público novo com payload do frontend funciona (seed + adicional)', async () => {
@@ -259,11 +262,11 @@ test('backend: pausedMessage também quando fechado ou pedidos desligados', asyn
   await h.call('POST', '/api/seed', { cookie: r.cookie, body: { demo: true } });
   // Pedidos desligados nas configurações.
   await h.call('PATCH', '/api/settings', {
-    cookie: r.cookie, body: { orderConfig: { acceptOrders: false, enforceHours: false } },
+    cookie: r.cookie, body: { orderConfig: { acceptOrders: false } },
   });
   let pub = await h.call('GET', `/api/public/${r.slug}`);
   assert.equal(pub.body.restaurant.acceptingOrders, false);
-  assert.match(pub.body.restaurant.pausedMessage, /pausando os pedidos/);
+  assert.match(pub.body.restaurant.pausedMessage, /desligados/);
   // Reaberto: sem mensagem de pausa.
   await h.call('PATCH', '/api/settings', {
     cookie: r.cookie, body: { orderConfig: { acceptOrders: true, enforceHours: false } },

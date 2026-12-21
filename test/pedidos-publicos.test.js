@@ -116,7 +116,8 @@ test('cardápio público por slug e mesa (?mesa=) traz catálogo, cupom e gating
   assert.equal(pub.body.table.code, 'MESA-1');
   assert.equal(pub.body.products[0].name, 'Tambaqi na brasa');
   assert.equal(pub.body.promotions[0].code, 'BEMVINDO10');
-  assert.equal(pub.body.features.pagamentoOnline, false);
+  assert.equal(pub.body.features.pagamentoOnline, true);
+  assert.equal(pub.body.features.agenteWhatsapp, false);
   assert.equal(pub.body.features.agente, false);
   assert.equal(pub.body.restaurant.acceptingOrders, true);
   assert.equal((await h.call('GET', '/api/public/nao-existe')).status, 404);
@@ -287,22 +288,21 @@ test('cancelar exige motivo e devolve estoque e cupom', async () => {
   assert.equal(promo.usedCount, 0);
 });
 
-test('Empresarial: pagamento online, agente e site são bloqueados (gating)', async () => {
+test('Empresarial: pagamento online liberado; agente WhatsApp e site são Enterprise', async () => {
   const h = makeApp();
   const r = await h.restaurant('empresarial');
   const c = await catalog(h, r);
-  const created = await h.call('POST', `/api/public/${r.slug}/orders`, { body: orderBody(c) });
+  const created = await h.call('POST', `/api/public/${r.slug}/orders`, {
+    body: orderBody(c, { paymentMethod: 'online' }),
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.body));
+  assert.equal(created.body.order.paymentLabel, 'Aguardando pagamento online');
 
   const pay = await h.call('POST', `/api/public/${r.slug}/orders/${created.body.code}/pay`, {
     body: { token: created.body.token },
   });
-  assert.equal(pay.status, 403);
-  assert.equal(pay.body.error, 'plan_upgrade_required');
-
-  const onlineOrder = await h.call('POST', `/api/public/${r.slug}/orders`, {
-    body: orderBody(c, { paymentMethod: 'online' }),
-  });
-  assert.equal(onlineOrder.status, 403);
+  assert.equal(pay.status, 201, JSON.stringify(pay.body));
+  assert.match(pay.body.checkoutUrl, /checkout\.infinitepay\.io/);
 
   const agent = await h.call('POST', `/api/public/${r.slug}/agent`, { body: { message: 'oi' } });
   assert.equal(agent.status, 403);
@@ -312,7 +312,7 @@ test('Empresarial: pagamento online, agente e site são bloqueados (gating)', as
   assert.equal(site.status, 404);
 });
 
-test('Enterprise: pagamento online do pedido só confirma com valor exato; estorno revoga só o pedido', async () => {
+test('pagamento online do pedido só confirma com valor exato; estorno revoga só o pedido', async () => {
   const h = makeApp();
   const r = await h.restaurant('enterprise');
   const c = await catalog(h, r);
