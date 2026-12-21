@@ -118,12 +118,18 @@ test('health e plans expõem os dois planos com valores e gating do contrato', a
   assert.equal(ent.maintenanceCents, 14700);
   assert.equal(emp.maintenanceIncludedDays, 30);
   assert.equal(ent.maintenanceIncludedDays, 30);
-  assert.equal(emp.features.pagamentoOnline, false);
+  assert.equal(emp.features.pagamentoOnline, true);
   assert.equal(emp.features.agente, false);
+  assert.equal(emp.features.agenteWhatsapp, false);
+  assert.equal(emp.features.dominioProprio, false);
   assert.equal(emp.features.siteOficial, false);
+  assert.equal(emp.features.seo, false);
   assert.equal(ent.features.pagamentoOnline, true);
   assert.equal(ent.features.agente, true);
+  assert.equal(ent.features.agenteWhatsapp, true);
+  assert.equal(ent.features.dominioProprio, true);
   assert.equal(ent.features.siteOficial, true);
+  assert.equal(ent.features.seo, true);
   assert.match(body.maintenanceRule, /30 dias/);
   assert.match(body.upgradeRule, /200/);
 });
@@ -268,6 +274,9 @@ test('ativação Enterprise cobra 50000 e manutenção é 14700', async () => {
   assert.equal(sub.maintenanceCents, 14700);
   assert.equal(sub.features.pagamentoOnline, true);
   assert.equal(sub.features.agente, true);
+  assert.equal(sub.features.agenteWhatsapp, true);
+  assert.equal(sub.features.dominioProprio, true);
+  assert.equal(sub.features.seo, true);
 });
 
 test('manutenção: renovar antes do vencimento soma 30 ao vencimento; depois, soma 30 de hoje', async () => {
