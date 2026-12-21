@@ -210,6 +210,72 @@ test('pagar no balcão envia ao Kanban nos tipos mesa/retirada/delivery', async 
   assert.ok(kanban.body.orders.filter((o) => o.paymentMethod === 'balcao').length >= 3);
 });
 
+test('mesa cadastrada aceita 7, 07, MESA-7 e variações; QR resolve para a mesa canônica', async () => {
+  const h = makeApp();
+  const r = await h.register('empresarial');
+  await h.activate(r);
+  const seed = await h.seed(r);
+  const createdTable = await h.call('POST', '/api/tables', {
+    cookie: r.cookie, body: { name: 'Mesa 7', code: 'MESA-7' },
+  });
+  assert.equal(createdTable.status, 201, JSON.stringify(createdTable.body));
+
+  for (const mesa of ['1', '01', 'MESA-1']) {
+    const pub = await h.call('GET', `/api/public/${r.slug}?mesa=${encodeURIComponent(mesa)}`);
+    assert.equal(pub.status, 200, JSON.stringify(pub.body));
+    assert.equal(pub.body.table.code, 'MESA-1', `QR ?mesa=${mesa} deve preencher MESA-1`);
+  }
+  const qrSeven = await h.call('GET', `/api/public/${r.slug}?mesa=07`);
+  assert.equal(qrSeven.body.table.code, 'MESA-7');
+  assert.equal(qrSeven.body.table.name, 'Mesa 7');
+
+  for (const mesa of ['7', '07', 'MESA-7', 'mesa 07', 'MESA_07']) {
+    const created = await h.call('POST', `/api/public/${r.slug}/orders`, {
+      body: orderPayload(seed, { type: 'mesa', table: mesa, mesa, paymentMethod: 'balcao' }),
+    });
+    assert.equal(created.status, 201, `${mesa}: ${JSON.stringify(created.body)}`);
+    assert.equal(created.body.order.tableCode, 'MESA-7');
+    assert.equal(created.body.order.tableName, 'Mesa 7');
+  }
+
+  const missing = await h.call('POST', `/api/public/${r.slug}/orders`, {
+    body: orderPayload(seed, { type: 'mesa', table: '08', mesa: '08', paymentMethod: 'balcao' }),
+  });
+  assert.equal(missing.status, 400);
+  assert.match(missing.body.message, /Mesa não encontrada/);
+});
+
+test('retirada e delivery ignoram mesa antiga e não vinculam pedido à mesa', async () => {
+  const h = makeApp();
+  const r = await h.register('empresarial');
+  await h.activate(r);
+  const seed = await h.seed(r);
+  for (const extra of [
+    { type: 'retirada', table: '07', mesa: 'MESA-7' },
+    { type: 'delivery', address: 'Rua A, 123 — Centro', table: '07', mesa: 'MESA-7' },
+  ]) {
+    const created = await h.call('POST', `/api/public/${r.slug}/orders`, {
+      body: orderPayload(seed, { ...extra, paymentMethod: 'balcao' }),
+    });
+    assert.equal(created.status, 201, JSON.stringify(created.body));
+    assert.equal(created.body.order.tableId, null);
+    assert.equal(created.body.order.tableCode, '');
+    assert.equal(created.body.order.tableName, '');
+  }
+});
+
+test('frontend carrinho: um campo de mesa, só no modo Mesa, QR preenche e payload omite mesa fora dela', () => {
+  const front = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  assert.equal((front.match(/Número da mesa \*/g) || []).length, 1, 'não pode duplicar o campo Número da mesa');
+  assert.match(front, /const qrTable = pub\.table && pub\.table\.code \? pub\.table : null;/);
+  assert.match(front, /const mesa = qrTable \? String\(qrTable\.code\) : '';/);
+  assert.match(front, /let tableInput = mesa \|\| mesaParam \|\| '';/);
+  assert.match(front, /\$\('#table-field', m\)\.innerHTML = type === 'mesa'/);
+  assert.match(front, /value="' \+ esc\(tableInput\) \+ '"/);
+  assert.match(front, /if \(type === 'mesa'\) \{\s+const tableValue = String\(fd\.get\('table'\) \|\| tableInput \|\| ''\)\.trim\(\);\s+payload\.table = tableValue;\s+payload\.mesa = tableValue;\s+\}/);
+  assert.doesNotMatch(front, /table: mesa \|\| String\(fd\.get\('table'\)/);
+});
+
 test('Enterprise: agente WhatsApp com link, conversa registrada, domínio e SEO configuráveis', async () => {
   const h = makeApp();
   const r = await h.register('enterprise');
