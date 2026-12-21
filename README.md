@@ -20,9 +20,10 @@ no painel do restaurante.
 | Painel com kanban, dashboard e financeiro | ✅ | ✅ |
 | Promoções/cupons, clientes, equipe com perfis | ✅ | ✅ |
 | Mensagens prontas de WhatsApp (envio manual) | ✅ | ✅ |
-| Pagamento online do pedido (InfinitePay) | — | ✅ |
-| Agente de atendimento no cardápio | — | ✅ |
-| Site oficial com SEO (schema.org) | — | ✅ |
+| Pagamento online do pedido Pix/cartão ou no balcão | ✅ | ✅ |
+| Agente de atendimento no WhatsApp | — | ✅ |
+| Domínio próprio | — | ✅ |
+| Site profissional + SEO no Google | — | ✅ |
 
 Regras que valem para os dois planos:
 
@@ -36,10 +37,13 @@ Regras que valem para os dois planos:
   ativação cheia do plano escolhido. Downgrade não é vendido pelo checkout.
 - **Manutenção vencida pausa, não apaga.** O cardápio público continua em
   leitura e o painel fica em leitura/exportação (pedido já aberto pode ser
-  concluído), mas pedidos novos, agente, site, pagamento online e QR de mesa
+  concluído), mas pedidos novos, agente, site e QR de mesa
   nova pausam até pagar a manutenção. Pagou, tudo volta na hora.
 - O cadastro nasce **pendente**: o login já funciona para montar o cardápio
-  e pagar a ativação; pedidos só abrem com o plano ativo.
+  e pagar a ativação. Restaurante real pendente não recebe pedidos de
+  produção; a demonstração (`demo:true`) liga o **modo demonstração** para
+  provar o pedido completo até checkout/balcão, com pedidos marcados demo e
+  fora de financeiro/dashboard.
 - Pagamento (ativação, manutenção, upgrade e pedido online) é confirmado
   **somente** quando a InfinitePay responde `paid: true` no `payment_check`
   com `amount` **e** `paid_amount` exatamente iguais ao valor cobrado.
@@ -58,9 +62,16 @@ Regras que valem para os dois planos:
 - Totais sempre calculados no servidor (adicionais, cupom, taxa) — o preço
   que o navegador manda é ignorado. Estoque e disponibilidade conferidos.
 - Acompanhamento do pedido por código + token, sem cadastro.
-- Enterprise: pagamento online do pedido e agente de atendimento que
-  responde só com os dados reais do restaurante (horários, taxa, pratos,
-  cupons); pergunta sem resposta fica registrada para a equipe.
+- Ao **finalizar o pedido**, o cliente escolhe **Pagar online** (Pix/cartão
+  no checkout InfinitePay) ou **Pagar no balcão**. Se o pagamento online
+  ficar pendente ou falhar, o pedido continua aguardando pagamento, sem
+  perder itens/dados, e o acompanhamento permite tentar de novo ou trocar
+  para o balcão. Modal pausado só aparece com pedidos desligados ou
+  restaurante fechado com horários enforced — não por demonstração.
+- Enterprise: agente de atendimento no WhatsApp respondendo com dados
+  reais e link do cardápio/pedido; conversas e perguntas sem resposta
+  ficam registradas. Domínio próprio, site profissional e SEO têm status
+  de implantação no painel.
 
 **Para o restaurante (painel):**
 
@@ -88,8 +99,12 @@ Regras que valem para os dois planos:
 - Demonstração (`POST /api/seed` com `{ "demo": true }`): carrega
   categorias, pratos, mesas, cupom e pedidos de exemplo, de forma
   idempotente.
-- Enterprise: site oficial em `/site/:slug` com HTML semântico, meta tags,
-  Open Graph e dados estruturados `schema.org/Restaurant` com o cardápio.
+- Enterprise: agente no WhatsApp com configuração/status de conexão,
+  domínio próprio e SEO com status de implantação, e site oficial em
+  `/site/:slug` com HTML semântico, meta tags, Open Graph e dados
+  estruturados `schema.org/Restaurant`. O agente só envia/recebe pelo
+  WhatsApp oficial depois da conexão com provedor na implantação; sem
+  prometer envio automático antes disso.
 
 **Segurança:** sessão em cookie `HttpOnly`, senhas com scrypt, códigos de
 recuperação guardados só como hash, CSRF (mutação com cookie exige JSON e
