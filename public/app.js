@@ -1,0 +1,2543 @@
+'use strict';
+/* Arante Softwares — Cardápios Inteligentes (frontend SPA, sem CDN)
+   Rotas: /  /cadastro  /entrar  /recuperar  /convite  /pagamento/retorno
+          /painel#aba  /cardapio/:slug?mesa=  /site/:slug            */
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+const app = $('#app');
+
+/* ---------------- utilidades / segurança ---------------- */
+function esc(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function safeUrl(u, opts) {
+  opts = opts || {};
+  if (!u || typeof u !== 'string') return '';
+  const s = u.trim();
+  if (/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(s)) return s;
+  if (opts.video && /^data:video\/(mp4|webm);base64,/i.test(s)) return s;
+  try {
+    const url = new URL(s, location.origin);
+    if (url.protocol === 'https:' || url.protocol === 'http:') return url.href;
+  } catch (e) { /* inválida */ }
+  return '';
+}
+function isVideoUrl(u) { return /\.(mp4|webm|mov)(\?|#|$)/i.test(String(u || '')) || /^data:video\//i.test(String(u || '')); }
+function money(v) {
+  const n = Number(v) || 0;
+  return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+function num(v, d) { const n = Number(v); return Number.isFinite(n) ? n : (d || 0); }
+function fmtDate(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? esc(v) : d.toLocaleDateString('pt-BR');
+}
+function fmtDateTime(v) {
+  if (!v) return '—';
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? esc(v) : d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+function minutesAgo(v) {
+  const t = new Date(v).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((Date.now() - t) / 60000));
+}
+function agoText(v) {
+  const m = minutesAgo(v);
+  if (m == null) return '';
+  if (m < 1) return 'agora';
+  if (m < 60) return 'há ' + m + ' min';
+  const h = Math.floor(m / 60);
+  return 'há ' + h + 'h' + (m % 60 ? String(m % 60).padStart(2, '0') : '');
+}
+function slugify(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+}
+function onlyDigits(s) { return String(s || '').replace(/\D/g, ''); }
+function waLink(phone, text) {
+  let d = onlyDigits(phone);
+  if (d && d.length <= 11) d = '55' + d;
+  return 'https://wa.me/' + d + (text ? '?text=' + encodeURIComponent(text) : '');
+}
+function asArray(data, keys) {
+  if (Array.isArray(data)) return data;
+  if (!data || typeof data !== 'object') return [];
+  const ks = keys || ['items', 'data', 'results', 'list'];
+  for (const k of ks) if (Array.isArray(data[k])) return data[k];
+  return [];
+}
+function pick(obj, keys, fallback) {
+  if (!obj) return fallback;
+  for (const k of keys) if (obj[k] !== undefined && obj[k] !== null && obj[k] !== '') return obj[k];
+  return fallback;
+}
+function toast(msg, isError) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (isError ? ' toast-error' : '');
+  el.textContent = msg;
+  $('#toast-root').appendChild(el);
+  setTimeout(() => el.remove(), 5200);
+}
+async function copyText(text, okMsg) {
+  try { await navigator.clipboard.writeText(text); toast(okMsg || 'Copiado!'); return true; }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    toast(ok ? (okMsg || 'Copiado!') : 'Não consegui copiar. Copie manualmente.', !ok);
+    return ok;
+  }
+}
+function applyBrand(brand, accent) {
+  const hex = /^#[0-9a-f]{6}$/i;
+  if (brand && hex.test(brand)) document.documentElement.style.setProperty('--brand', brand);
+  if (accent && hex.test(accent)) document.documentElement.style.setProperty('--accent', accent);
+}
+function resetBrand() {
+  document.documentElement.style.removeProperty('--brand');
+  document.documentElement.style.removeProperty('--accent');
+}
+
+/* ---------------- API ---------------- */
+class ApiError extends Error {
+  constructor(status, code, message) { super(message); this.status = status; this.code = code; }
+}
+async function api(path, opts) {
+  opts = opts || {};
+  let res;
+  try {
+    res = await fetch(path, {
+      method: opts.method || 'GET',
+      credentials: 'same-origin',
+      headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+    });
+  } catch (e) {
+    throw new ApiError(0, 'network', 'Sem conexão com o servidor. Confira sua internet e tente de novo.');
+  }
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+  if (!res.ok) {
+    const code = data && data.error ? String(data.error) : '';
+    let msg = data && data.message ? String(data.message) : '';
+    if (!msg || /^[a-z0-9_]+$/i.test(msg)) {
+      msg = friendlyError(code, res.status);
+    }
+    throw new ApiError(res.status, code, msg);
+  }
+  return data;
+}
+function friendlyError(code, status) {
+  const map = {
+    email_taken: 'Este e-mail já tem uma conta. Entre com ele para continuar.',
+    slug_taken: 'Este endereço do cardápio já está em uso. Escolha outro.',
+    invalid_credentials: 'E-mail ou senha incorretos. Confira e tente de novo.',
+    unauthorized: 'Sua sessão expirou. Entre novamente.',
+    forbidden: 'Você não tem permissão para esta ação.',
+    not_found: 'Não encontramos o que você procura.',
+    validation_error: 'Confira os dados preenchidos e tente de novo.',
+    invalid_coupon: 'Cupom inválido ou expirado.',
+    coupon_invalid: 'Cupom inválido ou expirado.',
+    plan_required: 'Este recurso faz parte de um plano superior.',
+    payment_required: 'É preciso concluir o pagamento para liberar o painel.',
+    maintenance_overdue: 'A manutenção está vencida. Renove para reativar os recursos.',
+    rate_limited: 'Muitas tentativas. Aguarde um pouco e tente de novo.'
+  };
+  if (map[code]) return map[code];
+  if (status === 401) return 'Sua sessão expirou. Entre novamente.';
+  if (status === 403) return 'Você não tem permissão para esta ação.';
+  if (status === 404) return 'Não encontramos o que você procura.';
+  if (status >= 500) return 'Algo deu errado no servidor. Tente novamente em instantes.';
+  return 'Não foi possível concluir. Confira os dados e tente de novo.';
+}
+/* Mostra erro amigável; email_taken/slug_taken ganham botão "Entrar". */
+function showError(box, err) {
+  if (!box) { toast(err.message || 'Algo deu errado.', true); return; }
+  const needsLogin = err && (err.code === 'email_taken' || err.code === 'slug_taken');
+  box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(err.message || 'Algo deu errado.') +
+    (needsLogin ? '<div style="margin-top:.7rem"><a class="btn btn-gold btn-sm" href="/entrar">Entrar com minha conta</a></div>' : '') +
+    '</div>';
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+function loading(el) { (el || app).innerHTML = '<div class="spinner" role="status" aria-label="Carregando"></div>'; }
+function setBusy(btn, busy, label) {
+  if (!btn) return;
+  if (busy) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = label || 'Aguarde…'; }
+  else { btn.disabled = false; if (btn.dataset.label) btn.innerHTML = btn.dataset.label; }
+}
+
+/* Redimensiona/comprime imagem no navegador -> dataURL JPEG (limites de tamanho). */
+function fileToDataUrl(file, maxSide, quality) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve('');
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) return reject(new Error('Envie uma imagem PNG, JPG, WEBP ou GIF.'));
+    if (file.size > 12 * 1024 * 1024) return reject(new Error('Imagem muito grande (máx. 12 MB).'));
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, (maxSide || 900) / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', quality || 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Não consegui ler essa imagem.')); };
+    img.src = url;
+  });
+}
+function bindImageInput(input, preview, maxSide, onReady) {
+  if (!input) return;
+  input.addEventListener('change', async () => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await fileToDataUrl(file, maxSide || 900);
+      input.dataset.value = dataUrl;
+      if (preview) { preview.src = dataUrl; preview.hidden = false; }
+      if (onReady) onReady(dataUrl);
+    } catch (e) { toast(e.message, true); input.value = ''; }
+  });
+}
+
+/* ---------------- drawer / modal (hambúrguer acessível) ---------------- */
+const drawer = $('#drawer'), overlay = $('#overlay');
+let lastFocus = null;
+function openDrawer(html) {
+  if (html !== undefined) drawer.innerHTML = html;
+  lastFocus = document.activeElement;
+  drawer.classList.add('open');
+  drawer.setAttribute('aria-hidden', 'false');
+  overlay.hidden = false;
+  document.body.classList.add('no-scroll');
+  const first = $('a,button', drawer);
+  if (first) first.focus();
+}
+function closeDrawer() {
+  drawer.classList.remove('open');
+  drawer.setAttribute('aria-hidden', 'true');
+  overlay.hidden = true;
+  document.body.classList.remove('no-scroll');
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
+}
+overlay.addEventListener('click', closeDrawer);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { closeDrawer(); closeModal(); }
+});
+drawer.addEventListener('click', (e) => {
+  if (e.target.closest('a,button[data-close]')) closeDrawer();
+});
+function openModal(html, wide) {
+  $('#modal-root').innerHTML =
+    '<div class="modal-back" data-modal-back><div class="modal' + (wide ? ' modal-wide' : '') +
+    '" role="dialog" aria-modal="true">' + html + '</div></div>';
+  document.body.classList.add('no-scroll');
+  const back = $('[data-modal-back]');
+  back.addEventListener('click', (e) => { if (e.target === back) closeModal(); });
+  const first = $('input,select,textarea,button', back);
+  if (first) first.focus();
+  return $('.modal', back);
+}
+function closeModal() {
+  $('#modal-root').innerHTML = '';
+  if (!drawer.classList.contains('open')) document.body.classList.remove('no-scroll');
+}
+function modalHead(title, sub) {
+  return '<div class="modal-head"><div><h3>' + esc(title) + '</h3>' +
+    (sub ? '<p class="muted small">' + esc(sub) + '</p>' : '') +
+    '</div><button type="button" class="icon-btn" data-close-modal aria-label="Fechar">✕</button></div>';
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-close-modal]')) closeModal();
+});
+function confirmDialog(title, text, confirmLabel) {
+  return new Promise((resolve) => {
+    const m = openModal(modalHead(title) + '<p class="muted">' + esc(text) + '</p>' +
+      '<div style="display:flex;gap:.7rem;margin-top:1.4rem;flex-wrap:wrap">' +
+      '<button class="btn btn-ghost" data-no>Cancelar</button>' +
+      '<button class="btn btn-danger" data-yes>' + esc(confirmLabel || 'Confirmar') + '</button></div>');
+    $('[data-no]', m).onclick = () => { closeModal(); resolve(false); };
+    $('[data-yes]', m).onclick = () => { closeModal(); resolve(true); };
+  });
+}
+
+/* ---------------- planos (fallback = contrato) ---------------- */
+const PLAN_FALLBACK = [
+  { id: 'empresarial', name: 'Empresarial', activation: 300, monthly: 99,
+    features: ['Cardápio digital com QR Code na mesa', 'Pedidos em tempo real (kanban de atendimento)',
+      'Indicadores e mais vendidos', 'Financeiro e fechamento', 'Edição completa do cardápio',
+      'Mensagens prontas e automações de retorno'] },
+  { id: 'enterprise', name: 'Enterprise', activation: 500, monthly: 147,
+    features: ['Tudo do Empresarial', 'Pagamento online Pix e cartão no cardápio',
+      'Site profissional do restaurante (pronto para o Google)', 'Agente de atendimento no cardápio'] }
+];
+function normalizePlans(data) {
+  const list = asArray(data, ['plans', 'items', 'data']);
+  if (!list.length) return PLAN_FALLBACK;
+  return list.map((p) => {
+    const fb = PLAN_FALLBACK.find((x) => x.id === (p.id || p.slug || p.plan)) || {};
+    return {
+      id: p.id || p.slug || p.plan || fb.id,
+      name: p.name || fb.name || p.id,
+      activation: num(pick(p, ['activation', 'activationPrice', 'setup', 'price']), fb.activation),
+      monthly: num(pick(p, ['monthly', 'monthlyPrice', 'maintenance', 'recurring']), fb.monthly),
+      features: Array.isArray(p.features) && p.features.length ? p.features : (fb.features || [])
+    };
+  }).filter((p) => p.id === 'empresarial' || p.id === 'enterprise');
+}
+function planById(plans, id) { return plans.find((p) => p.id === id) || PLAN_FALLBACK.find((p) => p.id === id); }
+
+/* ---------------- estado da sessão ---------------- */
+const session = { me: null, plan: null, settings: null };
+function meRestaurant() {
+  const me = session.me || {};
+  return me.restaurant || me.tenant || me;
+}
+function currentPlanId() {
+  const p = session.plan || {};
+  const me = session.me || {};
+  return pick(p, ['plan', 'planId', 'id'], null) ||
+    pick(me, ['plan', 'planId'], null) ||
+    pick(meRestaurant(), ['plan', 'planId'], 'empresarial');
+}
+function planFeatures() {
+  const p = session.plan || {};
+  const me = session.me || {};
+  return p.features || me.features || meRestaurant().features || {};
+}
+function hasFeature(name) {
+  const f = planFeatures();
+  if (Array.isArray(f)) return f.includes(name);
+  if (f && typeof f === 'object' && name in f) return !!f[name];
+  const enterprise = currentPlanId() === 'enterprise';
+  const enterpriseOnly = ['onlinePayment', 'online_payment', 'payment', 'site', 'website', 'agent', 'aiAgent'];
+  return enterpriseOnly.includes(name) ? enterprise : true;
+}
+function isEnterprise() { return currentPlanId() === 'enterprise'; }
+function upsellHtml(what) {
+  return '<div class="upsell"><p class="eyebrow">Plano Enterprise</p>' +
+    '<h3 style="margin:.5rem 0">' + esc(what) + '</h3>' +
+    '<p class="muted">Disponível no Enterprise: ' + money(500) + ' de ativação + ' + money(147) +
+    '/mês, com pagamento online, site profissional e agente de atendimento.</p>' +
+    '<button class="btn btn-gold" data-upgrade style="margin-top:1rem">Fazer upgrade para Enterprise</button></div>';
+}
+async function startCheckout(kind, plan, btn) {
+  setBusy(btn, true, 'Abrindo pagamento…');
+  try {
+    const body = { kind: kind };
+    if (plan) body.plan = plan;
+    const data = await api('/api/checkout', { method: 'POST', body: body });
+    const url = pick(data, ['checkoutUrl', 'url', 'paymentUrl'], '');
+    if (url && safeUrl(url)) { location.href = url; return; }
+    toast('Pagamento criado, mas o link não veio. Tente novamente.', true);
+  } catch (e) { toast(e.message, true); }
+  setBusy(btn, false);
+}
+document.addEventListener('click', (e) => {
+  const up = e.target.closest('[data-upgrade]');
+  if (up) startCheckout('upgrade', 'enterprise', up);
+});
+
+/* ---------------- topo público ---------------- */
+function publicHeader(active) {
+  return '<header class="topbar">' +
+    '<a class="brand-mark" href="/"><span class="brand-seal" aria-hidden="true">A</span>' +
+    '<span class="brand-name">Arante Softwares<small>Cardápios Inteligentes</small></span></a>' +
+    '<nav class="topnav" aria-label="Principal">' +
+    '<a href="/#beneficios">Benefícios</a><a href="/#como-funciona">Como funciona</a>' +
+    '<a href="/#planos">Planos</a><a href="/#faq">Dúvidas</a>' +
+    '<a href="/entrar">Entrar</a>' +
+    '<a class="btn btn-gold btn-sm" href="/cadastro?plan=empresarial">Ativar meu cardápio</a></nav>' +
+    '<button class="burger only-mobile" id="burger" aria-label="Abrir menu" aria-haspopup="true"><span></span></button>' +
+    '</header>';
+}
+function bindPublicBurger() {
+  const b = $('#burger');
+  if (!b) return;
+  b.onclick = () => openDrawer(
+    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">A</span>' +
+    '<span class="brand-name">Arante Softwares<small>Cardápios Inteligentes</small></span></span>' +
+    '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+    '<a class="nav-item" href="/#beneficios">Benefícios</a>' +
+    '<a class="nav-item" href="/#como-funciona">Como funciona</a>' +
+    '<a class="nav-item" href="/#planos">Planos</a>' +
+    '<a class="nav-item" href="/#faq">Dúvidas frequentes</a>' +
+    '<div class="nav-sep"></div>' +
+    '<a class="nav-item" href="/entrar">Entrar no painel</a>' +
+    '<a class="btn btn-gold btn-block" href="/cadastro?plan=empresarial" style="margin-top:.8rem">Ativar meu cardápio</a>');
+}
+function publicFooter() {
+  return '<footer class="footer"><div class="wrap" style="display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between">' +
+    '<span><strong style="color:var(--cream)">Arante Softwares</strong> — Cardápios Inteligentes</span>' +
+    '<span><a href="/#planos">Planos</a> · <a href="/entrar">Entrar</a> · <a href="/cadastro?plan=enterprise">Enterprise</a></span>' +
+    '</div></footer>';
+}
+
+/* ================================================================
+   1. PÁGINA DE VENDAS
+   ================================================================ */
+async function viewSales() {
+  resetBrand();
+  document.title = 'Arante Softwares — Cardápios Inteligentes';
+  let plans = PLAN_FALLBACK;
+  try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* usa contrato */ }
+  const emp = planById(plans, 'empresarial'), ent = planById(plans, 'enterprise');
+  const benefits = [
+    ['📱', 'QR Code na mesa', 'O cliente escaneia, vê o cardápio com fotos e pede sem esperar o garçom. O pedido cai direto no seu painel.'],
+    ['🧑‍🍳', 'Cozinha organizada', 'Kanban de atendimento: novo, aceito, preparando, pronto e entregue — com tempo de espera de cada pedido.'],
+    ['📈', 'Indicadores de verdade', 'Vendas do dia, ticket médio, pratos mais vendidos e horários de pico para decidir com número, não com achismo.'],
+    ['💰', 'Financeiro no mesmo lugar', 'Receitas por forma de pagamento, contas a pagar e receber e fechamento do dia, com exportação em CSV.'],
+    ['✏️', 'Você edita tudo', 'Preço, foto, adicional, promoção e disponibilidade mudam na hora, sem depender de ninguém.'],
+    ['💬', 'Cliente que volta', 'Mensagens prontas de confirmação, cupom de retorno e aniversário — você revisa e envia pelo seu WhatsApp.']
+  ];
+  app.innerHTML = publicHeader() + '<main>' +
+    '<section class="hero"><div class="wrap grid grid-2" style="align-items:center">' +
+      '<div><p class="eyebrow">Cardápio digital para restaurantes</p>' +
+      '<h1>Seu cardápio na mesa, <span style="color:var(--gold-2)">seus pedidos sob controle.</span></h1>' +
+      '<p class="lead">QR Code na mesa, pedido direto no painel da cozinha, financeiro e indicadores — com a cara da sua marca, rápido no celular do cliente.</p>' +
+      '<div class="hero-cta"><a class="btn btn-gold" href="/cadastro?plan=empresarial">Ativar o Empresarial</a>' +
+      '<a class="btn btn-ghost" href="#planos">Ver planos e preços</a></div>' +
+      '<p class="hero-note">Primeiros 30 dias de manutenção incluídos na ativação. Sem fidelidade escondida: você renova a manutenção mês a mês.</p></div>' +
+      '<div class="phone-mock" aria-hidden="true"><div class="phone-screen">' +
+        '<div class="phone-cover"><div><p class="eyebrow">Mesa 07</p><strong style="font-family:var(--font-display);font-size:1.35rem">Cantina da Praça</strong></div></div>' +
+        '<div class="dish-row"><span class="dish-thumb">🍝</span><div style="flex:1"><strong>Tagliatelle ao sugo</strong><br><span class="muted small">Massa fresca da casa</span></div><strong style="color:var(--gold-2)">R$ 46</strong></div>' +
+        '<div class="dish-row"><span class="dish-thumb">🥗</span><div style="flex:1"><strong>Salada da casa</strong><br><span class="muted small">Folhas, burrata e pesto</span></div><strong style="color:var(--gold-2)">R$ 32</strong></div>' +
+        '<div class="dish-row"><span class="dish-thumb">🍮</span><div style="flex:1"><strong>Pudim de leite</strong><br><span class="muted small">Receita da nonna</span></div><strong style="color:var(--gold-2)">R$ 18</strong></div>' +
+        '<div style="padding:1rem"><span class="btn btn-gold btn-block">Ver carrinho · R$ 96,00</span></div>' +
+      '</div></div>' +
+    '</div></section>' +
+
+    '<section class="section" id="beneficios"><div class="wrap">' +
+      '<p class="eyebrow center">Benefícios</p><h2 class="center" style="margin:.6rem 0 2.2rem">Menos espera, menos erro, mais giro de mesa</h2>' +
+      '<div class="grid grid-3">' + benefits.map((b) =>
+        '<article class="card benefit"><div class="ico" aria-hidden="true">' + b[0] + '</div><h3>' + esc(b[1]) +
+        '</h3><p class="muted" style="margin-top:.45rem">' + esc(b[2]) + '</p></article>').join('') + '</div>' +
+    '</div></section>' +
+
+    '<section class="section" id="como-funciona" style="background:var(--bg-2);border-block:1px solid var(--border-soft)"><div class="wrap">' +
+      '<p class="eyebrow center">Como funciona</p><h2 class="center" style="margin:.6rem 0 2.4rem">Do cadastro ao primeiro pedido</h2>' +
+      '<div class="grid grid-3 steps">' +
+        '<div class="step"><h3>Ative seu plano</h3><p class="muted">Cadastre o restaurante com logo, capa e cores da sua marca e pague a ativação. Os primeiros 30 dias de manutenção já estão incluídos.</p></div>' +
+        '<div class="step"><h3>Monte o cardápio</h3><p class="muted">Categorias, pratos com foto ou vídeo, adicionais, promoções e mesas — ou comece com dados de demonstração e edite depois.</p></div>' +
+        '<div class="step"><h3>Imprima os QR Codes</h3><p class="muted">Cada mesa ganha seu QR Code. O cliente pede pelo celular e você acompanha tudo no kanban, do novo ao entregue.</p></div>' +
+      '</div></div></section>' +
+
+    '<section class="section" id="planos"><div class="wrap">' +
+      '<p class="eyebrow center">Planos</p><h2 class="center" style="margin:.6rem 0 .8rem">Escolha como quer começar</h2>' +
+      '<p class="center muted" style="max-width:620px;margin:0 auto 2.4rem">Ativação única + manutenção mensal. Os <strong style="color:var(--gold-2)">primeiros 30 dias de manutenção estão incluídos</strong> nos dois planos.</p>' +
+      '<div class="grid grid-2" style="max-width:920px;margin-inline:auto;align-items:stretch">' +
+        planCard(emp, false, ['Pagamento online Pix/cartão', 'Site profissional no Google', 'Agente de atendimento']) +
+        planCard(ent, true, []) +
+      '</div>' +
+      '<p class="center muted small" style="margin-top:1.4rem">Já tem conta? <a href="/entrar">Entrar no painel</a></p>' +
+    '</div></section>' +
+
+    '<section class="section faq" id="faq" style="background:var(--bg-2);border-top:1px solid var(--border-soft)"><div class="wrap" style="max-width:820px">' +
+      '<p class="eyebrow center">Dúvidas frequentes</p><h2 class="center" style="margin:.6rem 0 2rem">Perguntas honestas, respostas diretas</h2>' +
+      '<div class="grid">' +
+      faq('O cliente precisa baixar aplicativo?', 'Não. Ele escaneia o QR Code da mesa e o cardápio abre no navegador do celular, rápido e sem cadastro para pedir.') +
+      faq('Como recebo os pedidos?', 'No painel, em um kanban: Novo → Aceito → Preparando → Pronto → Entregue. Você avança com um toque (ou arrastando) e o cliente acompanha o status pelo celular.') +
+      faq('O pagamento online cai direto na minha conta?', 'No Enterprise, o cliente paga Pix ou cartão pelo checkout da InfinitePay ligado à sua conta. Não fazemos split nem retemos o seu dinheiro: o recebimento é na sua conta, nas regras da InfinitePay.') +
+      faq('As mensagens de WhatsApp são automáticas?', 'As mensagens ficam prontas (confirmação, pedido pronto, cupom de retorno, aniversário) com prévia para você revisar e enviar pelo seu WhatsApp com um toque. Não enviamos nada automaticamente em seu nome.') +
+      faq('O site do Enterprise garante primeiro lugar no Google?', 'Ninguém pode garantir posição no Google. O site profissional é rápido, com seus dados, horários e cardápio organizados para o Google encontrar e mostrar seu restaurante — o que ajuda muito, sem promessa milagrosa.') +
+      faq('E depois dos 30 dias incluídos?', 'Você renova a manutenção mensal do seu plano (' + money(emp.monthly) + ' no Empresarial, ' + money(ent.monthly) + ' no Enterprise) pelo próprio painel. Se vencer, recursos como site, agente e pagamento online pausam até renovar — seu cardápio e seus dados continuam guardados.') +
+      faq('Posso trocar de plano depois?', 'Pode. O upgrade para o Enterprise é feito no painel, pagando a diferença de ativação definida no checkout.') +
+      '</div></div></section>' +
+    '</main>' + publicFooter();
+  bindPublicBurger();
+  if (location.hash) {
+    const target = $(location.hash);
+    if (target) setTimeout(() => target.scrollIntoView(), 60);
+  }
+}
+function planCard(plan, featured, missing) {
+  return '<article class="card plan-card' + (featured ? ' featured' : '') + '">' +
+    (featured ? '<span class="badge" style="position:absolute;top:-14px;right:20px;background:var(--gold);color:#1d1608">Mais completo</span>' : '') +
+    '<p class="eyebrow">' + esc(plan.name) + '</p>' +
+    '<p style="margin-top:.8rem"><span class="plan-price">' + money(plan.activation) + '</span> <span class="muted">ativação única</span></p>' +
+    '<p class="muted">+ <strong style="color:var(--cream)">' + money(plan.monthly) + '/mês</strong> de manutenção · primeiros 30 dias incluídos</p>' +
+    '<ul>' + plan.features.map((f) => '<li>' + esc(f) + '</li>').join('') +
+    missing.map((f) => '<li class="no">' + esc(f) + '</li>').join('') + '</ul>' +
+    '<a class="btn ' + (featured ? 'btn-gold' : 'btn-ghost') + ' btn-block" href="/cadastro?plan=' + esc(plan.id) + '">Ativar o ' + esc(plan.name) + '</a>' +
+    '</article>';
+}
+function faq(q, a) {
+  return '<details><summary>' + esc(q) + '</summary><p>' + esc(a) + '</p></details>';
+}
+
+/* ================================================================
+   2. CADASTRO / LOGIN / RECUPERAÇÃO / PAGAMENTO
+   ================================================================ */
+async function viewRegister() {
+  resetBrand();
+  const params = new URLSearchParams(location.search);
+  let planId = params.get('plan') === 'enterprise' ? 'enterprise' : 'empresarial';
+  let plans = PLAN_FALLBACK;
+  try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* fallback */ }
+  document.title = 'Ativar cardápio — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell">' +
+    '<p class="eyebrow">Ativação</p><h2 style="margin:.4rem 0 .4rem">Cadastre seu restaurante</h2>' +
+    '<p class="muted" style="margin-bottom:1.6rem">Você paga a ativação logo depois do cadastro. Primeiros 30 dias de manutenção incluídos.</p>' +
+    '<div class="seg" role="tablist" aria-label="Escolha o plano" id="plan-seg" style="margin-bottom:1.4rem">' +
+      plans.map((p) => '<button type="button" data-plan="' + esc(p.id) + '" class="' + (p.id === planId ? 'active' : '') + '">' +
+        esc(p.name) + '<br><span class="small">' + money(p.activation) + ' + ' + money(p.monthly) + '/mês</span></button>').join('') +
+    '</div><div id="form-error"></div>' +
+    '<form id="register-form" class="card card-gold" novalidate>' +
+      '<div class="form-row">' +
+        field('Nome do restaurante *', '<input name="restaurantName" required maxlength="90" autocomplete="organization" placeholder="Ex.: Cantina da Praça">') +
+        field('Endereço do cardápio (slug) *', '<input name="slug" required maxlength="60" pattern="[a-z0-9-]+" placeholder="cantina-da-praca">', 'Link: /cardapio/<span id="slug-preview">seu-restaurante</span>') +
+      '</div><div class="form-row">' +
+        field('Seu nome *', '<input name="ownerName" required maxlength="90" autocomplete="name">') +
+        field('E-mail *', '<input name="email" type="email" required maxlength="120" autocomplete="email">') +
+      '</div><div class="form-row">' +
+        field('Senha *', '<input name="password" type="password" required minlength="8" autocomplete="new-password">', 'Mínimo de 8 caracteres.') +
+        field('WhatsApp do restaurante', '<input name="whatsapp" inputmode="tel" maxlength="20" placeholder="(92) 99999-9999">') +
+      '</div>' +
+      field('Endereço', '<input name="address" maxlength="180" placeholder="Rua, número, bairro, cidade">') +
+      '<div class="form-row">' +
+        field('Instagram', '<input name="instagram" maxlength="60" placeholder="@seurestaurante">') +
+        field('Horários de funcionamento', '<input name="hours" maxlength="160" placeholder="Ter a dom, 11h às 23h">') +
+      '</div><div class="form-row">' +
+        field('Logo', '<input name="logoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><img class="img-preview" id="logo-preview" hidden alt="Prévia da logo">', 'Redimensionamos no seu navegador.') +
+        field('Foto de capa', '<input name="coverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif"><img class="img-preview" id="cover-preview" hidden alt="Prévia da capa">') +
+      '</div><div class="form-row">' +
+        field('Cor da marca', '<input name="brandColor" type="color" value="#c9a45c">') +
+        field('Cor de destaque', '<input name="accentColor" type="color" value="#e3c47f">') +
+      '</div>' +
+      '<button class="btn btn-gold btn-block" type="submit" id="register-btn">Criar conta e ir para o pagamento</button>' +
+      '<p class="muted small center" style="margin-top:1rem">Já tem conta? <a href="/entrar">Entrar</a></p>' +
+    '</form></main>' + publicFooter();
+  bindPublicBurger();
+  const form = $('#register-form');
+  bindImageInput(form.logoFile, $('#logo-preview'), 600);
+  bindImageInput(form.coverFile, $('#cover-preview'), 1400);
+  form.restaurantName.addEventListener('input', () => {
+    if (!form.slug.dataset.touched) {
+      form.slug.value = slugify(form.restaurantName.value);
+      $('#slug-preview').textContent = form.slug.value || 'seu-restaurante';
+    }
+  });
+  form.slug.addEventListener('input', () => {
+    form.slug.dataset.touched = '1';
+    form.slug.value = slugify(form.slug.value);
+    $('#slug-preview').textContent = form.slug.value || 'seu-restaurante';
+  });
+  $$('#plan-seg button').forEach((b) => b.onclick = () => {
+    planId = b.dataset.plan;
+    $$('#plan-seg button').forEach((x) => x.classList.toggle('active', x === b));
+    history.replaceState(null, '', '/cadastro?plan=' + planId);
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const body = {
+      plan: planId,
+      restaurantName: String(fd.get('restaurantName') || '').trim(),
+      slug: slugify(fd.get('slug')),
+      ownerName: String(fd.get('ownerName') || '').trim(),
+      email: String(fd.get('email') || '').trim(),
+      password: String(fd.get('password') || ''),
+      whatsapp: String(fd.get('whatsapp') || '').trim(),
+      address: String(fd.get('address') || '').trim(),
+      instagram: String(fd.get('instagram') || '').trim().replace(/^@/, ''),
+      logo: form.logoFile.dataset.value || '',
+      cover: form.coverFile.dataset.value || '',
+      brandColor: String(fd.get('brandColor') || '#c9a45c'),
+      accentColor: String(fd.get('accentColor') || '#e3c47f'),
+      hours: String(fd.get('hours') || '').trim()
+    };
+    if (!body.restaurantName || !body.slug || !body.ownerName || !body.email || body.password.length < 8) {
+      showError($('#form-error'), new ApiError(400, 'validation', 'Preencha nome do restaurante, endereço do cardápio, seu nome, e-mail e uma senha com pelo menos 8 caracteres.'));
+      return;
+    }
+    const btn = $('#register-btn');
+    setBusy(btn, true, 'Criando sua conta…');
+    try {
+      const data = await api('/api/register', { method: 'POST', body: body });
+      const codes = asArray(data, ['recoveryCodes', 'codes']);
+      session.me = data && (data.user || data.me || data);
+      viewRecoveryCodes(codes, () => viewPendingPayment(planById(plans, planId)));
+    } catch (err) {
+      showError($('#form-error'), err);
+      setBusy(btn, false);
+    }
+  });
+}
+function field(label, control, hint) {
+  return '<label class="field"><span>' + esc(label) +
+    (hint ? ' <span class="hint">' + hint + '</span>' : '') + '</span>' + control + '</label>';
+}
+function viewRecoveryCodes(codes, next) {
+  document.title = 'Códigos de recuperação — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell"><div class="card card-gold">' +
+    '<p class="eyebrow">Guarde agora</p><h2 style="margin:.4rem 0">Seus códigos de recuperação</h2>' +
+    '<p class="muted">Se esquecer a senha, é com um destes códigos que você volta a entrar. Eles aparecem <strong style="color:var(--gold-2)">uma única vez</strong> — salve em lugar seguro e não compartilhe.</p>' +
+    (codes.length
+      ? '<div class="recovery-codes">' + codes.map((c) => '<code>' + esc(typeof c === 'string' ? c : (c.code || c)) + '</code>').join('') + '</div>' +
+        '<div style="display:flex;gap:.7rem;flex-wrap:wrap"><button class="btn btn-ghost" id="copy-codes">Copiar códigos</button>' +
+        '<button class="btn btn-ghost" id="download-codes">Baixar arquivo</button></div>'
+      : '<div class="alert alert-info">A conta foi criada. Gere seus códigos de recuperação depois, em Ajustes do painel.</div>') +
+    '<label class="check" style="margin-top:1.2rem"><input type="checkbox" id="saved-codes"><span>Salvei meus códigos em lugar seguro.</span></label>' +
+    '<button class="btn btn-gold btn-block" id="codes-next" disabled>Continuar para o pagamento</button>' +
+    '</div></main>' + publicFooter();
+  bindPublicBurger();
+  const plain = codes.map((c) => (typeof c === 'string' ? c : (c.code || ''))).join('\n');
+  const copyBtn = $('#copy-codes');
+  if (copyBtn) copyBtn.onclick = () => copyText(plain, 'Códigos copiados. Guarde bem!');
+  const dl = $('#download-codes');
+  if (dl) dl.onclick = () => downloadText('codigos-de-recuperacao.txt',
+    'Arante Softwares — Cardápios Inteligentes\nCódigos de recuperação (guarde em lugar seguro):\n\n' + plain + '\n');
+  $('#saved-codes').onchange = (e) => { $('#codes-next').disabled = !e.target.checked; };
+  $('#codes-next').onclick = next;
+}
+function downloadText(filename, text) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function viewPendingPayment(plan) {
+  document.title = 'Pagar ativação — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell"><div class="card card-gold center">' +
+    '<p class="eyebrow">Quase lá</p><h2 style="margin:.5rem 0">Ative o plano ' + esc(plan.name) + '</h2>' +
+    '<p class="plan-price" style="margin:1rem 0 .3rem">' + money(plan.activation) + '</p>' +
+    '<p class="muted">ativação única · depois ' + money(plan.monthly) + '/mês de manutenção<br><strong style="color:var(--gold-2)">Primeiros 30 dias de manutenção incluídos.</strong></p>' +
+    '<p class="muted" style="margin:1.2rem 0">O pagamento é feito no checkout seguro (Pix ou cartão). Assim que confirmar, seu painel libera sozinho.</p>' +
+    '<button class="btn btn-gold btn-block" id="pay-activation">Pagar ativação agora</button>' +
+    '<p class="small muted" style="margin-top:1rem">Já pagou? <a href="/painel">Ir para o painel</a> · <a href="/entrar">Entrar com outra conta</a></p>' +
+    '</div></main>' + publicFooter();
+  bindPublicBurger();
+  $('#pay-activation').onclick = (e) => startCheckout('activation', plan.id, e.currentTarget);
+}
+function viewLogin() {
+  resetBrand();
+  document.title = 'Entrar — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:480px">' +
+    '<p class="eyebrow">Painel do restaurante</p><h2 style="margin:.4rem 0 1.4rem">Entrar</h2>' +
+    '<div id="form-error"></div><form id="login-form" class="card card-gold">' +
+    field('E-mail', '<input name="email" type="email" required autocomplete="email">') +
+    field('Senha', '<input name="password" type="password" required autocomplete="current-password">') +
+    '<button class="btn btn-gold btn-block" type="submit" id="login-btn">Entrar no painel</button>' +
+    '<p class="small muted center" style="margin-top:1rem"><a href="/recuperar">Esqueci a senha (usar código de recuperação)</a><br>' +
+    'Ainda não tem cardápio? <a href="/#planos">Ver planos</a></p></form></main>' + publicFooter();
+  bindPublicBurger();
+  $('#login-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = $('#login-btn');
+    setBusy(btn, true, 'Entrando…');
+    try {
+      await api('/api/login', { method: 'POST', body: { email: String(fd.get('email')).trim(), password: String(fd.get('password')) } });
+      location.href = '/painel';
+    } catch (err) { showError($('#form-error'), err); setBusy(btn, false); }
+  });
+}
+function viewRecover() {
+  resetBrand();
+  document.title = 'Recuperar acesso — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:480px">' +
+    '<p class="eyebrow">Recuperação</p><h2 style="margin:.4rem 0 .5rem">Esqueci a senha</h2>' +
+    '<p class="muted" style="margin-bottom:1.4rem">Use um dos códigos de recuperação que você salvou no cadastro e defina uma senha nova.</p>' +
+    '<div id="form-error"></div><form id="recover-form" class="card card-gold">' +
+    field('E-mail', '<input name="email" type="email" required autocomplete="email">') +
+    field('Código de recuperação', '<input name="code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX">') +
+    field('Nova senha', '<input name="password" type="password" required minlength="8" autocomplete="new-password">', 'Mínimo de 8 caracteres.') +
+    '<button class="btn btn-gold btn-block" type="submit" id="recover-btn">Trocar a senha e entrar</button>' +
+    '<p class="small muted center" style="margin-top:1rem"><a href="/entrar">Voltar para entrar</a></p></form></main>' + publicFooter();
+  bindPublicBurger();
+  $('#recover-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = $('#recover-btn');
+    setBusy(btn, true, 'Conferindo código…');
+    try {
+      await api('/api/recover', { method: 'POST', body: {
+        email: String(fd.get('email')).trim(),
+        code: String(fd.get('code')).trim(),
+        recoveryCode: String(fd.get('code')).trim(),
+        password: String(fd.get('password')),
+        newPassword: String(fd.get('password'))
+      } });
+      toast('Senha trocada! Entrando no painel…');
+      location.href = '/painel';
+    } catch (err) { showError($('#form-error'), err); setBusy(btn, false); }
+  });
+}
+function viewInvite() {
+  resetBrand();
+  const token = new URLSearchParams(location.search).get('token') || '';
+  document.title = 'Aceitar convite — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:480px">' +
+    '<p class="eyebrow">Equipe</p><h2 style="margin:.4rem 0 .5rem">Aceitar convite</h2>' +
+    '<p class="muted" style="margin-bottom:1.4rem">Complete seus dados para entrar na equipe do restaurante.</p>' +
+    '<div id="form-error"></div><form id="invite-form" class="card card-gold">' +
+    field('Seu nome', '<input name="name" required autocomplete="name">') +
+    field('E-mail', '<input name="email" type="email" required autocomplete="email">') +
+    field('Senha', '<input name="password" type="password" required minlength="8" autocomplete="new-password">') +
+    field('Código do convite', '<input name="token" required value="' + esc(token) + '">') +
+    '<button class="btn btn-gold btn-block" type="submit" id="invite-btn">Aceitar e entrar</button>' +
+    '</form></main>' + publicFooter();
+  bindPublicBurger();
+  $('#invite-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const btn = $('#invite-btn');
+    setBusy(btn, true, 'Aceitando…');
+    try {
+      await api('/api/invites/accept', { method: 'POST', body: {
+        token: String(fd.get('token')).trim(), name: String(fd.get('name')).trim(),
+        email: String(fd.get('email')).trim(), password: String(fd.get('password'))
+      } });
+      location.href = '/painel';
+    } catch (err) { showError($('#form-error'), err); setBusy(btn, false); }
+  });
+}
+/* Retorno do pagamento: confere status com polling curto e honesto. */
+async function viewPaymentReturn() {
+  resetBrand();
+  const params = new URLSearchParams(location.search);
+  const orderNsu = params.get('order_nsu') || params.get('orderNsu') || params.get('order') || '';
+  document.title = 'Confirmando pagamento — Arante Softwares';
+  app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:540px"><div class="card card-gold center" id="pay-status">' +
+    '<div class="spinner" role="status" aria-label="Conferindo pagamento"></div>' +
+    '<h2>Conferindo seu pagamento…</h2><p class="muted" style="margin-top:.6rem">Isso leva alguns segundos. Não feche esta página.</p></div></main>' + publicFooter();
+  bindPublicBurger();
+  const box = $('#pay-status');
+  const render = (ok, title, text, actions) => {
+    box.innerHTML = '<div style="font-size:2.6rem" aria-hidden="true">' + (ok ? '🎉' : '⏳') + '</div>' +
+      '<h2 style="margin:.6rem 0">' + esc(title) + '</h2><p class="muted">' + esc(text) + '</p>' +
+      '<div style="display:grid;gap:.7rem;margin-top:1.4rem">' + actions + '</div>';
+  };
+  for (let attempt = 0; attempt < 12; attempt++) {
+    try {
+      const data = await api('/api/payment/status' + (orderNsu ? '?order_nsu=' + encodeURIComponent(orderNsu) : ''));
+      const status = String(pick(data, ['status', 'state', 'paymentStatus'], '')).toLowerCase();
+      const paid = data && (data.paid === true || data.confirmed === true ||
+        ['paid', 'confirmed', 'approved', 'active', 'success', 'completed'].includes(status));
+      if (paid) {
+        render(true, 'Pagamento confirmado!',
+          'Seu plano está ativo. Monte o cardápio, cadastre as mesas e imprima os QR Codes.',
+          '<a class="btn btn-gold btn-block" href="/painel">Abrir meu painel</a>');
+        return;
+      }
+      if (['failed', 'refused', 'cancelled', 'canceled', 'expired'].includes(status)) {
+        render(false, 'Pagamento não confirmado',
+          'O pagamento não foi concluído. Você pode tentar de novo pelo painel, sem criar outra conta.',
+          '<a class="btn btn-gold btn-block" href="/painel">Tentar de novo no painel</a><a class="btn btn-ghost btn-block" href="/entrar">Entrar</a>');
+        return;
+      }
+    } catch (e) {
+      if (e.status === 401) {
+        render(false, 'Entre para conferir',
+          'Seu pagamento pode já ter confirmado. Entre na sua conta para ver o plano ativo.',
+          '<a class="btn btn-gold btn-block" href="/entrar">Entrar no painel</a>');
+        return;
+      }
+    }
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  render(false, 'Ainda conferindo…',
+    'O Pix/cartão pode levar alguns minutos para confirmar. Entre no painel: assim que o pagamento cair, o plano libera sozinho. Se já pagou e nada mudou em 15 minutos, guarde o comprovante.',
+    '<a class="btn btn-gold btn-block" href="/painel">Ir para o painel</a>' +
+    '<button class="btn btn-ghost btn-block" onclick="location.reload()">Conferir de novo</button>');
+}
+
+/* ================================================================
+   3. PAINEL ADMINISTRATIVO
+   ================================================================ */
+const PANEL_TABS = [
+  ['inicio', '🏠', 'Início'],
+  ['atendimento', '🧑‍🍳', 'Atendimento'],
+  ['cardapio', '📖', 'Cardápio'],
+  ['mesas', '🪑', 'Mesas & QR'],
+  ['financeiro', '💰', 'Financeiro'],
+  ['mensagens', '💬', 'Mensagens'],
+  ['clientes', '👥', 'Clientes'],
+  ['agente', '🤖', 'Agente', 'enterprise'],
+  ['equipe', '🧑‍🤝‍🧑', 'Equipe'],
+  ['planos', '⭐', 'Planos'],
+  ['ajustes', '⚙️', 'Ajustes']
+];
+const ORDER_STATUSES = [
+  ['novo', 'Novo'], ['aceito', 'Aceito'], ['preparando', 'Preparando'],
+  ['pronto', 'Pronto'], ['entregue', 'Entregue / Finalizado'], ['cancelado', 'Cancelado']
+];
+const STATUS_ALIASES = {
+  new: 'novo', pending: 'novo', novo: 'novo', recebido: 'novo',
+  accepted: 'aceito', aceito: 'aceito', confirmed: 'aceito', confirmado: 'aceito',
+  preparing: 'preparando', preparando: 'preparando', in_preparation: 'preparando',
+  ready: 'pronto', pronto: 'pronto',
+  delivered: 'entregue', completed: 'entregue', entregue: 'entregue', finalizado: 'entregue', finished: 'entregue',
+  cancelled: 'cancelado', canceled: 'cancelado', cancelado: 'cancelado'
+};
+function normStatus(s) { return STATUS_ALIASES[String(s || 'novo').toLowerCase()] || 'novo'; }
+function statusLabel(s) {
+  const found = ORDER_STATUSES.find((x) => x[0] === normStatus(s));
+  return found ? found[1] : String(s || '');
+}
+function orderItems(order) { return asArray(order, ['items', 'orderItems', 'products']); }
+function orderTotal(order) { return num(pick(order, ['total', 'amount', 'grandTotal'], 0)); }
+function orderWhen(order) { return pick(order, ['createdAt', 'created_at', 'date', 'placedAt'], null); }
+function orderCustomer(order) {
+  const c = order.customer || {};
+  return {
+    name: pick(order, ['customerName', 'name'], c.name || 'Cliente'),
+    phone: pick(order, ['customerPhone', 'phone', 'whatsapp'], c.phone || c.whatsapp || ''),
+    email: pick(order, ['customerEmail', 'email'], c.email || '')
+  };
+}
+function orderPlace(order) {
+  const type = String(pick(order, ['type', 'fulfillment', 'channel'], '')).toLowerCase();
+  const table = pick(order, ['tableName', 'table', 'tableNumber', 'mesa'], null);
+  const tableLabel = table && typeof table === 'object' ? (table.name || table.number || table.id) : table;
+  if (tableLabel) return 'Mesa ' + tableLabel;
+  if (type.includes('deliver') || type === 'delivery' || type === 'entrega') return 'Delivery';
+  if (type.includes('pickup') || type.includes('retirada') || type.includes('takeaway')) return 'Retirada';
+  if (type.includes('mesa') || type.includes('table') || type.includes('dine')) return 'Mesa';
+  return type ? type : 'Balcão';
+}
+
+async function viewPanel() {
+  loading();
+  try {
+    session.me = await api('/api/me');
+  } catch (e) {
+    location.href = '/entrar';
+    return;
+  }
+  try { session.plan = await api('/api/plan'); } catch (e) { session.plan = null; }
+  try { session.settings = await api('/api/settings'); } catch (e) { session.settings = null; }
+  const rest = Object.assign({}, meRestaurant(), session.settings || {});
+  applyBrand(rest.brandColor, rest.accentColor);
+  const name = pick(rest, ['restaurantName', 'name'], 'Meu restaurante');
+  const logo = safeUrl(pick(rest, ['logo', 'logoUrl'], ''));
+  document.title = name + ' — Painel | Arante Softwares';
+  const navItems = (active, cls) => PANEL_TABS.map((t) => {
+    const locked = t[3] === 'enterprise' && !isEnterprise();
+    return '<a href="/painel#' + t[0] + '" data-tab="' + t[0] + '" class="' + (cls || '') + (t[0] === active ? ' active' : '') + '">' +
+      '<span aria-hidden="true">' + t[1] + '</span>' + esc(t[2]) +
+      (locked ? '<span class="lock">Enterprise</span>' : '') + '</a>';
+  }).join('');
+  const planStatus = String(pick(session.plan || {}, ['status', 'state'], '')).toLowerCase();
+  const pending = ['pending', 'awaiting_payment', 'unpaid', 'inactive'].includes(planStatus) ||
+    (session.plan && session.plan.active === false);
+  const overdue = ['overdue', 'expired', 'maintenance_overdue', 'past_due'].includes(planStatus);
+  app.innerHTML =
+    '<header class="topbar">' +
+      '<button class="burger" id="panel-burger" aria-label="Abrir menu do painel" aria-haspopup="true"><span></span></button>' +
+      '<a class="brand-mark" href="/painel#inicio"><span class="brand-seal">' +
+        (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+        '<span class="brand-name">' + esc(name) + '<small>' + esc(currentPlanId() === 'enterprise' ? 'Enterprise' : 'Empresarial') + ' · Arante Softwares</small></span></a>' +
+      '<nav class="topnav" aria-label="Atalhos">' +
+        (rest.slug ? '<a href="/cardapio/' + esc(rest.slug) + '" target="_blank" rel="noopener">Ver cardápio</a>' : '') +
+        '<a href="/painel#atendimento">Atendimento</a>' +
+        '<button class="btn btn-ghost btn-sm" id="logout-btn">Sair</button></nav>' +
+    '</header>' +
+    '<div class="panel"><nav class="panel-side" id="panel-side" aria-label="Menu do painel">' + navItems(currentTab()) +
+      '<div class="nav-sep" style="border-top:1px solid var(--border-soft);margin:.7rem 0"></div>' +
+      '<button id="logout-btn-2">🚪 Sair</button></nav>' +
+      '<main class="panel-main" id="panel-main">' +
+        (pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> Conclua o pagamento para liberar todos os recursos. ' +
+          '<button class="btn btn-gold btn-sm" id="pay-now" style="margin-left:.5rem">Pagar ativação</button></div>' : '') +
+        (overdue ? '<div class="alert alert-error"><strong>Manutenção vencida.</strong> Site, agente e pagamento online ficam pausados até renovar. ' +
+          '<button class="btn btn-gold btn-sm" id="renew-now" style="margin-left:.5rem">Renovar manutenção</button></div>' : '') +
+        '<div id="tab-content"></div>' +
+      '</main></div>';
+  const doLogout = async () => {
+    try { await api('/api/logout', { method: 'POST', body: {} }); } catch (e) { /* segue */ }
+    location.href = '/';
+  };
+  const lb = $('#logout-btn'); if (lb) lb.onclick = doLogout;
+  const lb2 = $('#logout-btn-2'); if (lb2) lb2.onclick = doLogout;
+  const payNow = $('#pay-now');
+  if (payNow) payNow.onclick = (e) => startCheckout('activation', currentPlanId(), e.currentTarget);
+  const renew = $('#renew-now');
+  if (renew) renew.onclick = (e) => startCheckout('maintenance', null, e.currentTarget);
+  $('#panel-burger').onclick = () => openDrawer(
+    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">' +
+      (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      '<span class="brand-name">' + esc(name) + '<small>Painel</small></span></span>' +
+      '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+    navItems(currentTab(), 'nav-item') +
+    '<div class="nav-sep"></div><button class="nav-item" id="drawer-logout">🚪 Sair</button>');
+  drawer.addEventListener('click', (e) => {
+    if (e.target.id === 'drawer-logout') { closeDrawer(); doLogout(); }
+  });
+  window.onhashchange = () => { if (location.pathname.startsWith('/painel')) renderTab(); };
+  renderTab();
+}
+function currentTab() {
+  const tab = (location.hash || '#inicio').slice(1);
+  return PANEL_TABS.some((t) => t[0] === tab) ? tab : 'inicio';
+}
+function renderTab() {
+  closeDrawer();
+  const tab = currentTab();
+  $$('#panel-side a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
+  const box = $('#tab-content');
+  if (!box) return;
+  const views = {
+    inicio: tabDashboard, atendimento: tabKanban, cardapio: tabMenuAdmin,
+    mesas: tabTables, financeiro: tabFinance, mensagens: tabMessages,
+    clientes: tabCustomers, agente: tabAgent, equipe: tabTeam,
+    planos: tabPlans, ajustes: tabSettings
+  };
+  (views[tab] || tabDashboard)(box).catch((e) => {
+    box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message || 'Algo deu errado.') + '</div>';
+  });
+  window.scrollTo({ top: 0 });
+}
+function pageHead(title, sub, actions) {
+  return '<div class="page-head"><div style="margin-right:auto"><h2>' + esc(title) + '</h2>' +
+    (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '</div>' + (actions || '') + '</div>';
+}
+
+/* ---------- Início / dashboard BI ---------- */
+async function tabDashboard(box) {
+  loading(box);
+  let dash = {};
+  try { dash = await api('/api/dashboard') || {}; } catch (e) { dash = {}; }
+  const get = (keys, d) => num(pick(dash, keys, d));
+  const salesToday = get(['salesToday', 'todaySales', 'revenueToday', 'sales', 'revenue'], 0);
+  const ordersToday = get(['ordersToday', 'todayOrders', 'ordersCount', 'orders'], 0);
+  const ticket = get(['averageTicket', 'ticketMedio', 'avgTicket'], ordersToday ? salesToday / ordersToday : 0);
+  const cancellations = get(['cancellations', 'cancelled', 'cancelledOrders'], 0);
+  const stuck = get(['stuckOrders', 'lateOrders', 'parados'], 0);
+  const top = asArray(dash, ['topProducts', 'bestSellers', 'maisVendidos', 'topItems']);
+  const peak = pick(dash, ['peakHour', 'peak', 'horarioPico'], null);
+  const byHour = asArray(dash, ['salesByHour', 'byHour', 'hourly']);
+  const recent = asArray(dash, ['recentOrders', 'latestOrders']);
+  const maxTop = Math.max(1, ...top.map((t) => num(pick(t, ['quantity', 'qty', 'count', 'sold'], 0))));
+  const maxHour = Math.max(1, ...byHour.map((h) => num(pick(h, ['total', 'sales', 'value', 'count'], 0))));
+  const rest = Object.assign({}, meRestaurant(), session.settings || {});
+  box.innerHTML = pageHead('Início', 'Como está o restaurante hoje',
+      '<a class="btn btn-ghost" href="/painel#atendimento">Abrir atendimento</a>') +
+    '<div class="grid grid-4">' +
+      kpi('Vendas de hoje', money(salesToday), ordersToday + ' pedido(s)') +
+      kpi('Ticket médio', money(ticket), 'por pedido') +
+      kpi('Horário de pico', peak ? esc(String(peak)) : '—', 'maior movimento') +
+      kpi('Cancelamentos', String(cancellations), stuck ? stuck + ' pedido(s) parado(s) ⚠️' : 'nenhum pedido parado') +
+    '</div>' +
+    '<div class="grid grid-2" style="margin-top:1.1rem">' +
+      '<section class="card"><h3>Mais vendidos</h3>' +
+        (top.length ? top.slice(0, 8).map((t) => {
+          const q = num(pick(t, ['quantity', 'qty', 'count', 'sold'], 0));
+          return '<div class="bar-row"><span>' + esc(pick(t, ['name', 'productName', 'title'], 'Produto')) + '</span>' +
+            '<span class="bar-track"><span class="bar-fill" style="display:block;width:' + Math.round(q / maxTop * 100) + '%"></span></span>' +
+            '<strong>' + q + '</strong></div>';
+        }).join('') : '<p class="muted" style="margin-top:.6rem">Ainda sem vendas registradas. Compartilhe o QR Code das mesas para começar.</p>') +
+      '</section>' +
+      '<section class="card"><h3>Vendas por horário</h3>' +
+        (byHour.length ? byHour.map((h) => {
+          const v = num(pick(h, ['total', 'sales', 'value', 'count'], 0));
+          return '<div class="bar-row"><span>' + esc(pick(h, ['hour', 'label', 'time'], '')) + '</span>' +
+            '<span class="bar-track"><span class="bar-fill" style="display:block;width:' + Math.round(v / maxHour * 100) + '%"></span></span>' +
+            '<span>' + money(v) + '</span></div>';
+        }).join('') : '<p class="muted" style="margin-top:.6rem">O gráfico de pico aparece conforme os pedidos entram.</p>') +
+      '</section></div>' +
+    (recent.length ? '<section class="card" style="margin-top:1.1rem"><h3>Pedidos recentes</h3><div class="tbl-wrap"><table class="tbl">' +
+      '<thead><tr><th>Pedido</th><th>Cliente</th><th>Onde</th><th>Status</th><th>Total</th><th>Quando</th></tr></thead><tbody>' +
+      recent.slice(0, 10).map((o) => '<tr><td>#' + esc(pick(o, ['code', 'number', 'id'], '')) + '</td><td>' +
+        esc(orderCustomer(o).name) + '</td><td>' + esc(orderPlace(o)) + '</td><td><span class="badge">' +
+        esc(statusLabel(o.status)) + '</span></td><td>' + money(orderTotal(o)) + '</td><td>' + esc(agoText(orderWhen(o))) + '</td></tr>').join('') +
+      '</tbody></table></div></section>' : '') +
+    '<section class="card" style="margin-top:1.1rem"><h3>Links do seu restaurante</h3>' +
+      (rest.slug
+        ? '<p class="muted" style="margin:.5rem 0">Cardápio: <a href="/cardapio/' + esc(rest.slug) + '" target="_blank" rel="noopener">' + esc(location.origin + '/cardapio/' + rest.slug) + '</a></p>' +
+          (isEnterprise() ? '<p class="muted">Site: <a href="/site/' + esc(rest.slug) + '" target="_blank" rel="noopener">' + esc(location.origin + '/site/' + rest.slug) + '</a></p>'
+            : '<p class="muted">Site profissional com sua marca: recurso do <a href="/painel#planos">plano Enterprise</a>.</p>') +
+          '<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:.9rem">' +
+          '<button class="btn btn-ghost btn-sm" data-copy="' + esc(location.origin + '/cardapio/' + rest.slug) + '">Copiar link do cardápio</button>' +
+          '<a class="btn btn-ghost btn-sm" href="/painel#mesas">Gerar QR Codes das mesas</a></div>'
+        : '<p class="muted">Defina o endereço (slug) em Ajustes para gerar os links.</p>') +
+    '</section>';
+  bindCopyButtons(box);
+}
+function kpi(label, value, sub) {
+  return '<div class="kpi"><p class="label">' + esc(label) + '</p><p class="value">' + value +
+    '</p><p class="sub">' + esc(sub || '') + '</p></div>';
+}
+function bindCopyButtons(root) {
+  $$('[data-copy]', root).forEach((b) => b.onclick = () => copyText(b.dataset.copy, 'Link copiado!'));
+}
+
+/* ---------- Kanban de atendimento ---------- */
+const DEFAULT_TEMPLATES = {
+  novo: 'Olá, {cliente}! Recebemos seu pedido #{pedido} no {restaurante}. Já vamos confirmar. 🍽️',
+  aceito: 'Olá, {cliente}! Seu pedido #{pedido} foi aceito e já entra na fila da cozinha. Total: {total}.',
+  preparando: 'Olá, {cliente}! Seu pedido #{pedido} está sendo preparado. 👨‍🍳',
+  pronto: 'Olá, {cliente}! Seu pedido #{pedido} está pronto! 🎉',
+  entregue: 'Obrigado pela visita, {cliente}! Esperamos você de novo no {restaurante}. ⭐',
+  cancelado: 'Olá, {cliente}. Infelizmente precisamos cancelar seu pedido #{pedido}. Pedimos desculpas pelo transtorno.'
+};
+function messageTemplates() {
+  const s = session.settings || {};
+  return Object.assign({}, DEFAULT_TEMPLATES, s.templates || s.messageTemplates || {});
+}
+function fillTemplate(tpl, order) {
+  const rest = Object.assign({}, meRestaurant(), session.settings || {});
+  return String(tpl || '')
+    .replace(/\{cliente\}/g, orderCustomer(order).name)
+    .replace(/\{pedido\}/g, String(pick(order, ['code', 'number', 'id'], '')))
+    .replace(/\{total\}/g, money(orderTotal(order)))
+    .replace(/\{restaurante\}/g, pick(rest, ['restaurantName', 'name'], 'nosso restaurante'))
+    .replace(/\{mesa\}/g, orderPlace(order));
+}
+let kanbanTimer = null;
+async function tabKanban(box) {
+  box.innerHTML = pageHead('Atendimento', 'Arraste os pedidos ou use os botões. Atualiza sozinho a cada 20 segundos.',
+    '<button class="btn btn-ghost" id="kanban-refresh">↻ Atualizar</button>');
+  const board = document.createElement('div');
+  board.innerHTML = '<div class="spinner" role="status" aria-label="Carregando pedidos"></div>';
+  box.appendChild(board);
+  let orders = [];
+  const render = () => {
+    board.innerHTML = '<div class="kanban">' + ORDER_STATUSES.map(([status, label]) => {
+      const col = orders.filter((o) => normStatus(o.status) === status);
+      return '<section class="kcol" data-status="' + status + '" aria-label="' + esc(label) + '">' +
+        '<div class="kcol-head">' + esc(label) + '<span class="count">' + col.length + '</span></div>' +
+        (col.length ? col.map((o) => kanbanCard(o)).join('') : '<p class="muted small center" style="padding:1rem 0">Nenhum pedido</p>') +
+        '</section>';
+    }).join('') + '</div>';
+    bindKanban(board, () => orders, load);
+  };
+  const load = async () => {
+    try {
+      orders = asArray(await api('/api/orders'), ['orders', 'items', 'data']);
+      render();
+    } catch (e) {
+      board.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>';
+    }
+  };
+  $('#kanban-refresh').onclick = load;
+  await load();
+  clearInterval(kanbanTimer);
+  kanbanTimer = setInterval(() => {
+    if (location.pathname.startsWith('/painel') && currentTab() === 'atendimento' && !document.hidden) load();
+    else clearInterval(kanbanTimer);
+  }, 20000);
+}
+function kanbanCard(o) {
+  const status = normStatus(o.status);
+  const mins = minutesAgo(orderWhen(o));
+  const late = mins != null && mins >= 25 && ['novo', 'aceito', 'preparando'].includes(status);
+  const idx = ORDER_STATUSES.findIndex((s) => s[0] === status);
+  const next = status !== 'cancelado' && idx >= 0 && idx < 4 ? ORDER_STATUSES[idx + 1] : null;
+  const items = orderItems(o);
+  return '<article class="kcard' + (late ? ' late' : '') + '" draggable="true" data-order-id="' + esc(o.id) + '">' +
+    '<div style="display:flex;justify-content:space-between;gap:.5rem"><strong>#' + esc(pick(o, ['code', 'number', 'id'], '')) + '</strong>' +
+    '<span class="small ' + (late ? '' : 'muted') + '"' + (late ? ' style="color:#f0a79c;font-weight:800"' : '') + '>' +
+    esc(agoText(orderWhen(o))) + (late ? ' ⚠️ parado' : '') + '</span></div>' +
+    '<div class="meta"><span class="badge">' + esc(orderPlace(o)) + '</span>' +
+    '<span class="badge">' + esc(orderCustomer(o).name) + '</span>' +
+    (o.paymentStatus || o.paid ? '<span class="badge ' + (String(o.paymentStatus).toLowerCase() === 'paid' || o.paid ? 'badge-ok' : 'badge-warn') + '">' +
+      esc(String(o.paymentStatus).toLowerCase() === 'paid' || o.paid ? 'Pago' : 'A pagar') + '</span>' : '') + '</div>' +
+    '<ul>' + items.slice(0, 5).map((i) => '<li>' + num(pick(i, ['quantity', 'qty'], 1)) + '× ' +
+      esc(pick(i, ['name', 'productName', 'title'], 'Item')) + '</li>').join('') +
+      (items.length > 5 ? '<li>+ ' + (items.length - 5) + ' item(ns)…</li>' : '') + '</ul>' +
+    (o.notes || o.observation ? '<p class="small" style="color:var(--warn)">📝 ' + esc(o.notes || o.observation) + '</p>' : '') +
+    '<p class="total">' + money(orderTotal(o)) + '</p>' +
+    '<div class="actions">' +
+      (next ? '<button class="btn btn-gold btn-sm" data-advance="' + esc(o.id) + '" data-to="' + next[0] + '">→ ' + esc(next[1].split(' /')[0]) + '</button>' : '') +
+      '<button class="btn btn-ghost btn-sm" data-detail="' + esc(o.id) + '">Detalhes</button>' +
+      '<button class="btn btn-ghost btn-sm" data-msg="' + esc(o.id) + '">💬 Mensagem</button>' +
+      (status !== 'cancelado' && status !== 'entregue'
+        ? '<button class="btn btn-danger btn-sm" data-cancel="' + esc(o.id) + '">Cancelar</button>' : '') +
+    '</div></article>';
+}
+function bindKanban(board, getOrders, reload) {
+  const find = (id) => getOrders().find((o) => String(o.id) === String(id));
+  const setStatus = async (id, status) => {
+    try {
+      await api('/api/orders/' + encodeURIComponent(id) + '/status', { method: 'PATCH', body: { status: status } });
+      toast('Pedido movido para ' + statusLabel(status) + '.');
+      await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+  $$('[data-advance]', board).forEach((b) => b.onclick = () => setStatus(b.dataset.advance, b.dataset.to));
+  $$('[data-cancel]', board).forEach((b) => b.onclick = async () => {
+    if (await confirmDialog('Cancelar pedido?', 'O cliente verá o pedido como cancelado. Essa ação não pode ser desfeita.', 'Cancelar pedido')) {
+      setStatus(b.dataset.cancel, 'cancelado');
+    }
+  });
+  $$('[data-detail]', board).forEach((b) => b.onclick = () => orderDetailModal(find(b.dataset.detail)));
+  $$('[data-msg]', board).forEach((b) => b.onclick = () => orderMessageModal(find(b.dataset.msg)));
+  $$('.kcard', board).forEach((card) => {
+    card.addEventListener('dragstart', (e) => {
+      e.dataTransfer.setData('text/plain', card.dataset.orderId);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+  });
+  $$('.kcol', board).forEach((col) => {
+    col.addEventListener('dragover', (e) => { e.preventDefault(); col.classList.add('drag-over'); });
+    col.addEventListener('dragleave', () => col.classList.remove('drag-over'));
+    col.addEventListener('drop', (e) => {
+      e.preventDefault();
+      col.classList.remove('drag-over');
+      const id = e.dataTransfer.getData('text/plain');
+      const order = find(id);
+      if (order && normStatus(order.status) !== col.dataset.status) setStatus(id, col.dataset.status);
+    });
+  });
+}
+function orderDetailModal(o) {
+  if (!o) return;
+  const c = orderCustomer(o);
+  const items = orderItems(o);
+  openModal(modalHead('Pedido #' + pick(o, ['code', 'number', 'id'], ''), orderPlace(o) + ' · ' + fmtDateTime(orderWhen(o))) +
+    '<p><strong>' + esc(c.name) + '</strong>' + (c.phone ? ' · ' + esc(c.phone) : '') + '</p>' +
+    '<p style="margin:.4rem 0"><span class="badge">' + esc(statusLabel(o.status)) + '</span> ' +
+    (o.paymentMethod ? '<span class="badge">' + esc(o.paymentMethod) + '</span>' : '') + '</p>' +
+    '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Item</th><th>Qtd</th><th>Valor</th></tr></thead><tbody>' +
+    items.map((i) => {
+      const addons = asArray(i, ['addons', 'extras', 'options']);
+      return '<tr><td>' + esc(pick(i, ['name', 'productName', 'title'], 'Item')) +
+        (addons.length ? '<br><span class="muted small">+ ' + addons.map((a) => esc(typeof a === 'string' ? a : a.name)).join(', ') + '</span>' : '') +
+        (i.notes || i.observation ? '<br><span class="small" style="color:var(--warn)">📝 ' + esc(i.notes || i.observation) + '</span>' : '') +
+        '</td><td>' + num(pick(i, ['quantity', 'qty'], 1)) + '</td><td>' +
+        money(num(pick(i, ['total', 'subtotal'], num(pick(i, ['price', 'unitPrice'], 0)) * num(pick(i, ['quantity', 'qty'], 1))))) + '</td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    '<div class="totals">' +
+      (o.subtotal != null ? '<div class="row"><span>Subtotal</span><span>' + money(o.subtotal) + '</span></div>' : '') +
+      (o.deliveryFee ? '<div class="row"><span>Taxa de entrega</span><span>' + money(o.deliveryFee) + '</span></div>' : '') +
+      (o.discount ? '<div class="row"><span>Desconto</span><span>− ' + money(o.discount) + '</span></div>' : '') +
+      '<div class="row grand"><span>Total</span><span>' + money(orderTotal(o)) + '</span></div></div>' +
+    (o.address ? '<p class="muted">📍 ' + esc(typeof o.address === 'string' ? o.address : JSON.stringify(o.address)) + '</p>' : '') +
+    (o.notes || o.observation ? '<p style="color:var(--warn)">📝 ' + esc(o.notes || o.observation) + '</p>' : '') +
+    '<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.2rem">' +
+    '<button class="btn btn-gold" id="detail-msg">💬 Mensagem pronta</button>' +
+    '<button class="btn btn-ghost" data-close-modal>Fechar</button></div>', true);
+  $('#detail-msg').onclick = () => orderMessageModal(o);
+}
+function orderMessageModal(o) {
+  if (!o) return;
+  const status = normStatus(o.status);
+  const tpl = messageTemplates()[status] || DEFAULT_TEMPLATES[status] || '';
+  const text = fillTemplate(tpl, o);
+  const phone = orderCustomer(o).phone;
+  const m = openModal(modalHead('Mensagem para o cliente', 'Revise e envie pelo seu WhatsApp — nada é enviado automaticamente.') +
+    '<label class="field"><span>Texto (' + esc(statusLabel(status)) + ')</span>' +
+    '<textarea id="msg-text" rows="4">' + esc(text) + '</textarea></label>' +
+    '<div style="display:flex;gap:.6rem;flex-wrap:wrap">' +
+    '<button class="btn btn-ghost" id="msg-copy">Copiar</button>' +
+    (phone ? '<a class="btn btn-gold" id="msg-wa" target="_blank" rel="noopener" href="' + esc(waLink(phone, text)) + '">Abrir no WhatsApp</a>'
+      : '<span class="muted small">Cliente sem WhatsApp cadastrado neste pedido — copie e envie pelo canal que tiver.</span>') +
+    '</div>');
+  const ta = $('#msg-text', m);
+  $('#msg-copy', m).onclick = () => copyText(ta.value, 'Mensagem copiada!');
+  const wa = $('#msg-wa', m);
+  if (wa) ta.addEventListener('input', () => { wa.href = waLink(phone, ta.value); });
+}
+
+/* ---------- Cardápio (categorias / produtos / promoções) ---------- */
+async function tabMenuAdmin(box) {
+  let section = 'produtos';
+  box.innerHTML = pageHead('Cardápio', 'Categorias, produtos, adicionais e promoções — mudanças valem na hora.') +
+    '<div class="tabs" role="tablist">' +
+    [['produtos', 'Produtos'], ['categorias', 'Categorias'], ['promocoes', 'Promoções e cupons']]
+      .map(([id, label]) => '<button role="tab" data-section="' + id + '" class="' + (id === section ? 'active' : '') + '">' + label + '</button>').join('') +
+    '</div><div id="menu-admin-body"></div>';
+  const body = $('#menu-admin-body', box);
+  const render = async () => {
+    $$('[data-section]', box).forEach((b) => b.classList.toggle('active', b.dataset.section === section));
+    loading(body);
+    try {
+      if (section === 'produtos') await adminProducts(body);
+      else if (section === 'categorias') await adminCategories(body);
+      else await adminPromotions(body);
+    } catch (e) {
+      body.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>';
+    }
+  };
+  $$('[data-section]', box).forEach((b) => b.onclick = () => { section = b.dataset.section; render(); });
+  await render();
+}
+function mediaThumb(url, alt) {
+  const u = safeUrl(url, { video: true });
+  if (!u) return '<span class="dish-thumb" aria-hidden="true">🍽️</span>';
+  if (isVideoUrl(u)) return '<video class="media" src="' + esc(u) + '" muted playsinline preload="metadata" style="width:64px;height:64px;flex-basis:64px;border-radius:12px;object-fit:cover"></video>';
+  return '<img src="' + esc(u) + '" alt="' + esc(alt || '') + '" style="width:64px;height:64px;border-radius:12px;object-fit:cover" loading="lazy">';
+}
+async function adminCategories(body) {
+  const cats = asArray(await api('/api/categories'), ['categories', 'items', 'data']);
+  body.innerHTML = '<div class="toolbar"><span class="grow muted">' + cats.length + ' categoria(s)</span>' +
+    '<button class="btn btn-gold" id="new-cat">+ Nova categoria</button></div>' +
+    (cats.length ? '<div class="grid grid-3">' + cats.map((c) =>
+      '<article class="card"><h3>' + esc(c.name) + '</h3>' +
+      (c.description ? '<p class="muted small">' + esc(c.description) + '</p>' : '') +
+      '<p style="margin:.6rem 0"><span class="badge ' + (c.active === false ? 'badge-danger' : 'badge-ok') + '">' +
+      (c.active === false ? 'Oculta' : 'Visível') + '</span></p>' +
+      '<div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-cat="' + esc(c.id) + '">Editar</button>' +
+      '<button class="btn btn-danger btn-sm" data-del-cat="' + esc(c.id) + '">Excluir</button></div></article>').join('') + '</div>'
+      : '<div class="empty">Nenhuma categoria ainda. Crie a primeira (ex.: Entradas, Pratos, Bebidas).</div>');
+  const form = (cat) => {
+    const m = openModal(modalHead(cat ? 'Editar categoria' : 'Nova categoria') +
+      '<div id="cat-error"></div><form id="cat-form">' +
+      field('Nome *', '<input name="name" required maxlength="70" value="' + esc(cat ? cat.name : '') + '">') +
+      field('Descrição', '<input name="description" maxlength="160" value="' + esc(cat ? (cat.description || '') : '') + '">') +
+      field('Ordem', '<input name="sortOrder" type="number" min="0" max="999" value="' + esc(cat ? num(cat.sortOrder) : cats.length) + '">') +
+      '<label class="check"><input type="checkbox" name="active" ' + (!cat || cat.active !== false ? 'checked' : '') + '><span>Visível no cardápio</span></label>' +
+      '<button class="btn btn-gold btn-block" type="submit">Salvar categoria</button></form>');
+    $('#cat-form', m).onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = { name: String(fd.get('name')).trim(), description: String(fd.get('description')).trim(),
+        sortOrder: num(fd.get('sortOrder')), active: fd.get('active') === 'on' };
+      try {
+        if (cat) await api('/api/categories/' + encodeURIComponent(cat.id), { method: 'PUT', body: payload });
+        else await api('/api/categories', { method: 'POST', body: payload });
+        closeModal(); toast('Categoria salva!'); adminCategories(body);
+      } catch (err) { showError($('#cat-error', m), err); }
+    };
+  };
+  $('#new-cat').onclick = () => form(null);
+  $$('[data-edit-cat]', body).forEach((b) => b.onclick = () => form(cats.find((c) => String(c.id) === b.dataset.editCat)));
+  $$('[data-del-cat]', body).forEach((b) => b.onclick = async () => {
+    if (await confirmDialog('Excluir categoria?', 'Os produtos dela podem ficar sem categoria. Prefira ocultar se for temporário.', 'Excluir')) {
+      try { await api('/api/categories/' + encodeURIComponent(b.dataset.delCat), { method: 'DELETE' }); toast('Categoria excluída.'); adminCategories(body); }
+      catch (e) { toast(e.message, true); }
+    }
+  });
+}
+function parseAddonsText(text) {
+  return String(text || '').split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
+    const parts = line.split(/[:|]/);
+    return { name: (parts[0] || '').trim(), price: num(String(parts[1] || '0').replace(',', '.')) };
+  }).filter((a) => a.name);
+}
+function addonsToText(addons) {
+  return asArray({ items: addons }).map((a) =>
+    (typeof a === 'string' ? a : a.name) + ': ' + num(a.price).toFixed(2).replace('.', ',')).join('\n');
+}
+async function adminProducts(body) {
+  const [productsData, catsData] = await Promise.all([api('/api/products'), api('/api/categories').catch(() => [])]);
+  const products = asArray(productsData, ['products', 'items', 'data']);
+  const cats = asArray(catsData, ['categories', 'items', 'data']);
+  const catName = (id) => { const c = cats.find((x) => String(x.id) === String(id)); return c ? c.name : 'Sem categoria'; };
+  body.innerHTML = '<div class="toolbar"><input class="grow" id="prod-search" type="search" placeholder="Buscar produto…" aria-label="Buscar produto">' +
+    '<button class="btn btn-gold" id="new-prod">+ Novo produto</button></div><div id="prod-list"></div>';
+  const list = $('#prod-list', body);
+  const renderList = (filter) => {
+    const shown = products.filter((p) => !filter || String(p.name).toLowerCase().includes(filter));
+    list.innerHTML = shown.length ? '<div class="grid grid-2">' + shown.map((p) => {
+      const available = p.available !== false && p.active !== false;
+      const stock = pick(p, ['stock', 'inventory'], null);
+      return '<article class="card" style="display:flex;gap:1rem">' + mediaThumb(pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], ''), p.name) +
+        '<div style="flex:1;min-width:0"><strong>' + esc(p.name) + '</strong> ' +
+        '<span class="badge">' + esc(catName(pick(p, ['categoryId', 'category_id', 'category'], ''))) + '</span>' +
+        '<p class="muted small">' + esc(p.description || '') + '</p>' +
+        '<p style="color:var(--gold-2);font-weight:800">' + money(p.price) +
+        (p.promoPrice ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(p.price) + '</span>' : '') + '</p>' +
+        '<p class="small"><span class="badge ' + (available ? 'badge-ok' : 'badge-danger') + '">' + (available ? 'Disponível' : 'Indisponível') + '</span>' +
+        (stock !== null ? ' <span class="muted">estoque: ' + esc(stock) + '</span>' : '') + '</p>' +
+        '<div class="row-actions" style="margin-top:.6rem"><button class="btn btn-ghost btn-sm" data-edit-prod="' + esc(p.id) + '">Editar</button>' +
+        '<button class="btn btn-ghost btn-sm" data-toggle-prod="' + esc(p.id) + '">' + (available ? 'Pausar' : 'Reativar') + '</button>' +
+        '<button class="btn btn-danger btn-sm" data-del-prod="' + esc(p.id) + '">Excluir</button></div></div></article>';
+    }).join('') + '</div>'
+      : '<div class="empty">Nenhum produto encontrado. Cadastre o primeiro prato do cardápio.</div>';
+    $$('[data-edit-prod]', list).forEach((b) => b.onclick = () => productForm(products.find((p) => String(p.id) === b.dataset.editProd)));
+    $$('[data-toggle-prod]', list).forEach((b) => b.onclick = async () => {
+      const p = products.find((x) => String(x.id) === b.dataset.toggleProd);
+      try {
+        await api('/api/products/' + encodeURIComponent(p.id), { method: 'PUT',
+          body: Object.assign({}, p, { available: p.available === false }) });
+        toast('Disponibilidade atualizada.'); adminProducts(body);
+      } catch (e) { toast(e.message, true); }
+    });
+    $$('[data-del-prod]', list).forEach((b) => b.onclick = async () => {
+      if (await confirmDialog('Excluir produto?', 'Ele sai do cardápio na hora. Pedidos antigos não são alterados.', 'Excluir')) {
+        try { await api('/api/products/' + encodeURIComponent(b.dataset.delProd), { method: 'DELETE' }); toast('Produto excluído.'); adminProducts(body); }
+        catch (e) { toast(e.message, true); }
+      }
+    });
+  };
+  renderList('');
+  $('#prod-search', body).addEventListener('input', (e) => renderList(e.target.value.trim().toLowerCase()));
+  const productForm = (p) => {
+    const media = p ? pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], '') : '';
+    const m = openModal(modalHead(p ? 'Editar produto' : 'Novo produto') +
+      '<div id="prod-error"></div><form id="prod-form">' +
+      field('Nome *', '<input name="name" required maxlength="90" value="' + esc(p ? p.name : '') + '">') +
+      field('Categoria', '<select name="categoryId"><option value="">Sem categoria</option>' +
+        cats.map((c) => '<option value="' + esc(c.id) + '"' +
+          (p && String(pick(p, ['categoryId', 'category_id', 'category'], '')) === String(c.id) ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>') +
+      field('Descrição', '<textarea name="description" maxlength="400">' + esc(p ? (p.description || '') : '') + '</textarea>') +
+      '<div class="form-row">' +
+        field('Preço (R$) *', '<input name="price" type="number" step="0.01" min="0" required value="' + esc(p ? num(p.price) : '') + '">') +
+        field('Preço promocional (R$)', '<input name="promoPrice" type="number" step="0.01" min="0" value="' + esc(p && p.promoPrice ? num(p.promoPrice) : '') + '">') +
+      '</div><div class="form-row">' +
+        field('Estoque (vazio = ilimitado)', '<input name="stock" type="number" min="0" value="' + esc(p && p.stock != null ? p.stock : '') + '">') +
+        field('Ordem', '<input name="sortOrder" type="number" min="0" value="' + esc(p ? num(p.sortOrder) : products.length) + '">') +
+      '</div>' +
+      field('Foto ou vídeo (URL)', '<input name="mediaUrl" maxlength="600" placeholder="https://…/foto.jpg ou vídeo .mp4" value="' + esc(/^data:/.test(media) ? '' : media) + '">',
+        'Ou envie uma foto abaixo.') +
+      field('Enviar foto', '<input name="photoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif">' +
+        '<img class="img-preview" id="prod-preview" alt="Prévia do produto" ' + (safeUrl(media) && !isVideoUrl(media) ? 'src="' + esc(safeUrl(media)) + '"' : 'hidden') + '>') +
+      field('Adicionais (um por linha: nome: preço)', '<textarea name="addons" placeholder="Queijo extra: 6,00&#10;Bacon: 8,00">' +
+        esc(p ? addonsToText(p.addons || p.extras || []) : '') + '</textarea>') +
+      '<label class="check"><input type="checkbox" name="available" ' + (!p || p.available !== false ? 'checked' : '') + '><span>Disponível para pedidos</span></label>' +
+      '<label class="check"><input type="checkbox" name="featured" ' + (p && p.featured ? 'checked' : '') + '><span>Destaque no cardápio/site</span></label>' +
+      '<button class="btn btn-gold btn-block" type="submit">Salvar produto</button></form>', true);
+    const form = $('#prod-form', m);
+    bindImageInput(form.photoFile, $('#prod-preview', m), 1000);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const mediaUrl = String(fd.get('mediaUrl') || '').trim();
+      if (mediaUrl && !safeUrl(mediaUrl, { video: true })) {
+        showError($('#prod-error', m), new ApiError(400, 'validation', 'A URL da foto/vídeo não é válida. Use um link https:// de imagem ou vídeo.'));
+        return;
+      }
+      const payload = {
+        name: String(fd.get('name')).trim(),
+        categoryId: String(fd.get('categoryId') || '') || null,
+        description: String(fd.get('description') || '').trim(),
+        price: num(String(fd.get('price')).replace(',', '.')),
+        promoPrice: fd.get('promoPrice') ? num(String(fd.get('promoPrice')).replace(',', '.')) : null,
+        stock: fd.get('stock') === '' ? null : num(fd.get('stock')),
+        sortOrder: num(fd.get('sortOrder')),
+        image: form.photoFile.dataset.value || mediaUrl || (p ? media : ''),
+        media: form.photoFile.dataset.value || mediaUrl || (p ? media : ''),
+        addons: parseAddonsText(fd.get('addons')),
+        available: fd.get('available') === 'on',
+        featured: fd.get('featured') === 'on'
+      };
+      try {
+        if (p) await api('/api/products/' + encodeURIComponent(p.id), { method: 'PUT', body: payload });
+        else await api('/api/products', { method: 'POST', body: payload });
+        closeModal(); toast('Produto salvo!'); adminProducts(body);
+      } catch (err) { showError($('#prod-error', m), err); }
+    };
+  };
+  $('#new-prod').onclick = () => productForm(null);
+}
+async function adminPromotions(body) {
+  const promos = asArray(await api('/api/promotions'), ['promotions', 'items', 'data']);
+  body.innerHTML = '<div class="toolbar"><span class="grow muted">Cupons e promoções que o cliente usa no cardápio.</span>' +
+    '<button class="btn btn-gold" id="new-promo">+ Nova promoção</button></div>' +
+    (promos.length ? '<div class="grid grid-3">' + promos.map((p) =>
+      '<article class="card"><span class="badge">' + esc(pick(p, ['code', 'coupon'], 'PROMO')) + '</span>' +
+      '<h3 style="margin:.5rem 0">' + esc(pick(p, ['name', 'title', 'description'], 'Promoção')) + '</h3>' +
+      '<p class="muted small">' + esc(promoSummary(p)) + '</p>' +
+      '<p class="small muted">' + (p.startsAt || p.endsAt ? fmtDate(p.startsAt) + ' → ' + fmtDate(p.endsAt) : 'Sem período definido') + '</p>' +
+      '<p style="margin:.5rem 0"><span class="badge ' + (p.active === false ? 'badge-danger' : 'badge-ok') + '">' + (p.active === false ? 'Inativa' : 'Ativa') + '</span></p>' +
+      '<div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-promo="' + esc(p.id) + '">Editar</button>' +
+      '<button class="btn btn-danger btn-sm" data-del-promo="' + esc(p.id) + '">Excluir</button></div></article>').join('') + '</div>'
+      : '<div class="empty">Nenhuma promoção ainda. Crie um cupom de retorno, por exemplo VOLTE10.</div>');
+  const form = (p) => {
+    const m = openModal(modalHead(p ? 'Editar promoção' : 'Nova promoção / cupom') +
+      '<div id="promo-error"></div><form id="promo-form">' +
+      '<div class="form-row">' +
+        field('Código do cupom *', '<input name="code" required maxlength="30" value="' + esc(p ? pick(p, ['code', 'coupon'], '') : '') + '" placeholder="VOLTE10">') +
+        field('Nome', '<input name="name" maxlength="80" value="' + esc(p ? (p.name || '') : '') + '">') +
+      '</div><div class="form-row">' +
+        field('Tipo', '<select name="type"><option value="percent"' + (p && p.type === 'percent' ? ' selected' : '') + '>Percentual (%)</option>' +
+          '<option value="fixed"' + (p && p.type === 'fixed' ? ' selected' : '') + '>Valor fixo (R$)</option>' +
+          '<option value="free_delivery"' + (p && p.type === 'free_delivery' ? ' selected' : '') + '>Entrega grátis</option></select>') +
+        field('Valor', '<input name="value" type="number" step="0.01" min="0" value="' + esc(p ? num(pick(p, ['value', 'discount', 'amount'], 0)) : '') + '">') +
+      '</div><div class="form-row">' +
+        field('Pedido mínimo (R$)', '<input name="minOrder" type="number" step="0.01" min="0" value="' + esc(p ? num(p.minOrder) : 0) + '">') +
+        field('Limite de usos', '<input name="usageLimit" type="number" min="0" value="' + esc(p && p.usageLimit ? p.usageLimit : '') + '">') +
+      '</div><div class="form-row">' +
+        field('Começa em', '<input name="startsAt" type="date" value="' + esc(p && p.startsAt ? String(p.startsAt).slice(0, 10) : '') + '">') +
+        field('Termina em', '<input name="endsAt" type="date" value="' + esc(p && p.endsAt ? String(p.endsAt).slice(0, 10) : '') + '">') +
+      '</div>' +
+      '<label class="check"><input type="checkbox" name="active" ' + (!p || p.active !== false ? 'checked' : '') + '><span>Ativa</span></label>' +
+      '<button class="btn btn-gold btn-block" type="submit">Salvar promoção</button></form>');
+    $('#promo-form', m).onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = {
+        code: String(fd.get('code')).trim().toUpperCase(), name: String(fd.get('name')).trim(),
+        type: String(fd.get('type')), value: num(fd.get('value')), minOrder: num(fd.get('minOrder')),
+        usageLimit: fd.get('usageLimit') ? num(fd.get('usageLimit')) : null,
+        startsAt: fd.get('startsAt') || null, endsAt: fd.get('endsAt') || null,
+        active: fd.get('active') === 'on'
+      };
+      try {
+        if (p) await api('/api/promotions/' + encodeURIComponent(p.id), { method: 'PUT', body: payload });
+        else await api('/api/promotions', { method: 'POST', body: payload });
+        closeModal(); toast('Promoção salva!'); adminPromotions(body);
+      } catch (err) { showError($('#promo-error', m), err); }
+    };
+  };
+  $('#new-promo').onclick = () => form(null);
+  $$('[data-edit-promo]', body).forEach((b) => b.onclick = () => form(promos.find((p) => String(p.id) === b.dataset.editPromo)));
+  $$('[data-del-promo]', body).forEach((b) => b.onclick = async () => {
+    if (await confirmDialog('Excluir promoção?', 'O cupom para de funcionar imediatamente.', 'Excluir')) {
+      try { await api('/api/promotions/' + encodeURIComponent(b.dataset.delPromo), { method: 'DELETE' }); toast('Promoção excluída.'); adminPromotions(body); }
+      catch (e) { toast(e.message, true); }
+    }
+  });
+}
+function promoSummary(p) {
+  const v = num(pick(p, ['value', 'discount', 'amount'], 0));
+  if (p.type === 'free_delivery') return 'Entrega grátis';
+  if (p.type === 'fixed') return money(v) + ' de desconto';
+  return v + '% de desconto';
+}
+
+/* ---------- Mesas & QR Code ----------
+   QR sem CDN: tenta carregar /vendor/qrcode.js (servido pelo backend a partir
+   de node_modules, ex.: qrcode-generator). Se window.qrcode existir, desenha
+   no canvas e permite baixar PNG. Sem a biblioteca, mostra o link da mesa
+   copiável e o cartão para imprimir com o link — nunca quebra a tela. */
+let qrLibPromise = null;
+function loadQrLib() {
+  if (window.qrcode || window.QRCode) return Promise.resolve(true);
+  if (!qrLibPromise) {
+    qrLibPromise = new Promise((resolve) => {
+      const s = document.createElement('script');
+      s.src = '/vendor/qrcode.js';
+      s.onload = () => resolve(!!(window.qrcode || window.QRCode));
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+      setTimeout(() => resolve(!!(window.qrcode || window.QRCode)), 4000);
+    });
+  }
+  return qrLibPromise;
+}
+function drawQr(canvas, text) {
+  const ctx = canvas.getContext('2d');
+  const size = canvas.width;
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#111111';
+  if (typeof window.qrcode === 'function') {
+    // qrcode-generator: qrcode(typeNumber, errorLevel); 0 = automático em versões novas
+    let qr = null;
+    for (const type of [0, 8, 10, 12, 15, 20, 25, 30, 40]) {
+      try { qr = window.qrcode(type, 'M'); qr.addData(text); qr.make(); break; }
+      catch (e) { qr = null; }
+    }
+    if (!qr) return false;
+    const count = qr.getModuleCount();
+    const quiet = 2, cell = size / (count + quiet * 2);
+    for (let r = 0; r < count; r++) for (let c = 0; c < count; c++) {
+      if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, Math.ceil(cell), Math.ceil(cell));
+    }
+    return true;
+  }
+  if (window.QRCode && typeof window.QRCode.toCanvas === 'function') {
+    window.QRCode.toCanvas(canvas, text, { width: size, margin: 2 });
+    return true;
+  }
+  return false;
+}
+async function tabTables(box) {
+  loading(box);
+  const rest = Object.assign({}, meRestaurant(), session.settings || {});
+  const slug = rest.slug || '';
+  let tables = [];
+  try { tables = asArray(await api('/api/tables'), ['tables', 'items', 'data']); }
+  catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
+  const hasQr = await loadQrLib();
+  const tableLink = (t) => location.origin + '/cardapio/' + slug + '?mesa=' +
+    encodeURIComponent(pick(t, ['code', 'number', 'name', 'id'], ''));
+  box.innerHTML = pageHead('Mesas & QR Code', 'Cada mesa tem seu QR: o pedido já chega identificado.',
+      '<button class="btn btn-ghost no-print" onclick="window.print()">🖨️ Imprimir cartões</button>' +
+      '<button class="btn btn-gold no-print" id="new-table">+ Nova mesa</button>') +
+    (!slug ? '<div class="alert alert-error">Defina o endereço (slug) do restaurante em Ajustes para gerar os links das mesas.</div>' : '') +
+    (!hasQr && !tables.some((t) => t.qrSvg) ? '<div class="alert alert-info no-print">A biblioteca de QR Code (<code>/vendor/qrcode.js</code>) não foi encontrada neste servidor. ' +
+      'Você ainda pode copiar o link de cada mesa e imprimir o cartão com o link. Quando o backend servir a biblioteca, os QR Codes aparecem aqui automaticamente.</div>' : '') +
+    (tables.length ? '<div class="grid grid-3">' + tables.map((t) => {
+      const label = pick(t, ['name', 'number', 'id'], 'Mesa');
+      return '<article class="card qr-card"><h3>' + esc(String(label).match(/mesa/i) ? label : 'Mesa ' + label) + '</h3>' +
+        '<p class="muted small">Escaneie para ver o cardápio e pedir</p>' +
+        (t.qrSvg ? '<div class="qr-box qr-svg" role="img" aria-label="QR Code da ' + esc(label) + '">' + t.qrSvg + '</div>'
+               : hasQr ? '<div class="qr-box"><canvas width="392" height="392" data-qr="' + esc(tableLink(t)) + '" role="img" aria-label="QR Code da ' + esc(label) + '"></canvas></div>'
+               : '<div class="qr-fallback">' + esc(tableLink(t)) + '</div>') +
+        '<p class="small muted" style="word-break:break-all">' + esc(tableLink(t)) + '</p>' +
+        '<div class="row-actions no-print" style="justify-content:center;margin-top:.8rem">' +
+          '<button class="btn btn-ghost btn-sm" data-copy="' + esc(tableLink(t)) + '">Copiar link</button>' +
+          ((hasQr || t.qrSvg) ? '<button class="btn btn-ghost btn-sm" data-download-qr="' + esc(label) + '">Baixar PNG</button>' : '') +
+          '<button class="btn btn-ghost btn-sm" data-edit-table="' + esc(t.id) + '">Editar</button>' +
+          '<button class="btn btn-danger btn-sm" data-del-table="' + esc(t.id) + '">Excluir</button>' +
+        '</div></article>';
+    }).join('') + '</div>'
+      : '<div class="empty">Nenhuma mesa cadastrada. Crie as mesas do salão para gerar os QR Codes.</div>');
+  $$('canvas[data-qr]', box).forEach((canvas) => {
+    if (!drawQr(canvas, canvas.dataset.qr)) {
+      canvas.parentElement.outerHTML = '<div class="qr-fallback">' + esc(canvas.dataset.qr) + '</div>';
+    }
+  });
+  bindCopyButtons(box);
+  $$('[data-download-qr]', box).forEach((b) => b.onclick = () => {
+    const card = b.closest('.qr-card');
+    const canvas = $('canvas[data-qr]', card);
+    const finish = (href) => { const a = document.createElement('a'); a.href = href; a.download = 'qr-' + slugify(b.dataset.downloadQr) + '.png'; a.click(); };
+    if (canvas) { finish(canvas.toDataURL('image/png')); return; }
+    const svg = $('svg', card);
+    if (!svg) return;
+    const img = new Image();
+    img.onload = () => { const c = document.createElement('canvas'); c.width = 784; c.height = 784; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,784,784); x.drawImage(img, 0, 0, 784, 784); finish(c.toDataURL('image/png')); };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+  });
+  const form = (t) => {
+    const m = openModal(modalHead(t ? 'Editar mesa' : 'Nova mesa') +
+      '<div id="table-error"></div><form id="table-form">' +
+      '<div class="form-row">' +
+        field('Número / nome *', '<input name="name" required maxlength="40" value="' + esc(t ? pick(t, ['name', 'number'], '') : '') + '" placeholder="07 ou Varanda 2">') +
+        field('Lugares', '<input name="seats" type="number" min="1" max="50" value="' + esc(t ? num(t.seats, 4) : 4) + '">') +
+      '</div>' +
+      '<label class="check"><input type="checkbox" name="active" ' + (!t || t.active !== false ? 'checked' : '') + '><span>Mesa ativa</span></label>' +
+      '<button class="btn btn-gold btn-block" type="submit">Salvar mesa</button></form>');
+    $('#table-form', m).onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const name = String(fd.get('name')).trim();
+      const payload = { name: name, number: name, seats: num(fd.get('seats'), 4), active: fd.get('active') === 'on' };
+      try {
+        if (t) await api('/api/tables/' + encodeURIComponent(t.id), { method: 'PUT', body: payload });
+        else await api('/api/tables', { method: 'POST', body: payload });
+        closeModal(); toast('Mesa salva!'); tabTables(box);
+      } catch (err) { showError($('#table-error', m), err); }
+    };
+  };
+  $('#new-table').onclick = () => form(null);
+  $$('[data-edit-table]', box).forEach((b) => b.onclick = () => form(tables.find((t) => String(t.id) === b.dataset.editTable)));
+  $$('[data-del-table]', box).forEach((b) => b.onclick = async () => {
+    if (await confirmDialog('Excluir mesa?', 'O QR Code dela para de identificar pedidos.', 'Excluir')) {
+      try { await api('/api/tables/' + encodeURIComponent(b.dataset.delTable), { method: 'DELETE' }); toast('Mesa excluída.'); tabTables(box); }
+      catch (e) { toast(e.message, true); }
+    }
+  });
+}
+
+/* ---------- Financeiro ---------- */
+async function tabFinance(box) {
+  loading(box);
+  let fin = {};
+  try { fin = await api('/api/finance') || {}; }
+  catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
+  const entries = asArray(fin, ['entries', 'items', 'transactions', 'data']);
+  const byMethod = fin.byPaymentMethod || fin.byMethod || fin.paymentMethods || {};
+  const income = num(pick(fin, ['income', 'revenue', 'totalIncome', 'entradas'], entries.filter((x) => x.type !== 'expense' && x.type !== 'despesa').reduce((s, x) => s + num(x.amount), 0)));
+  const expense = num(pick(fin, ['expense', 'expenses', 'totalExpense', 'saidas'], entries.filter((x) => x.type === 'expense' || x.type === 'despesa').reduce((s, x) => s + num(x.amount), 0)));
+  const methodRows = Array.isArray(byMethod)
+    ? byMethod.map((m) => [pick(m, ['method', 'name', 'label'], 'Outro'), num(pick(m, ['total', 'amount', 'value'], 0))])
+    : Object.entries(byMethod).map(([k, v]) => [k, num(typeof v === 'object' ? pick(v, ['total', 'amount'], 0) : v)]);
+  const methodLabel = (m) => ({ pix: 'Pix', card: 'Cartão', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito',
+    cash: 'Dinheiro', dinheiro: 'Dinheiro', online: 'Online (InfinitePay)', other: 'Outro' })[String(m).toLowerCase()] || m;
+  box.innerHTML = pageHead('Financeiro', 'Receitas, contas e fechamento do período.',
+      '<a class="btn btn-ghost" href="/api/finance/export.csv" download>⬇ Exportar CSV</a>' +
+      '<button class="btn btn-gold" id="new-entry">+ Lançamento</button>') +
+    '<div class="grid grid-3">' +
+      kpi('Receitas', money(income), 'no período') +
+      kpi('Despesas', money(expense), 'contas e custos lançados') +
+      kpi('Saldo', money(income - expense), income - expense >= 0 ? 'positivo 👍' : 'atenção: negativo') +
+    '</div>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Receitas por forma de pagamento</h3>' +
+      (methodRows.length ? methodRows.map(([m, v]) =>
+        '<div class="bar-row"><span>' + esc(methodLabel(m)) + '</span>' +
+        '<span class="bar-track"><span class="bar-fill" style="display:block;width:' +
+        Math.round(v / Math.max(1, ...methodRows.map((r) => r[1])) * 100) + '%"></span></span>' +
+        '<strong>' + money(v) + '</strong></div>').join('')
+        : '<p class="muted" style="margin-top:.6rem">Sem receitas registradas no período.</p>') +
+    '</section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Lançamentos e contas</h3>' +
+      (entries.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th></th></tr></thead><tbody>' +
+        entries.map((x) => {
+          const isExpense = x.type === 'expense' || x.type === 'despesa';
+          return '<tr><td>' + fmtDate(pick(x, ['date', 'createdAt', 'dueDate'], null)) + '</td><td>' +
+            esc(pick(x, ['description', 'name', 'title'], '—')) + '</td><td>' + esc(x.category || '—') + '</td>' +
+            '<td><span class="badge ' + (isExpense ? 'badge-danger' : 'badge-ok') + '">' + (isExpense ? 'Despesa' : 'Receita') + '</span></td>' +
+            '<td>' + (isExpense ? '− ' : '+ ') + money(x.amount) + '</td>' +
+            '<td><div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-entry="' + esc(x.id) + '">Editar</button>' +
+            '<button class="btn btn-danger btn-sm" data-del-entry="' + esc(x.id) + '">Excluir</button></div></td></tr>';
+        }).join('') + '</tbody></table></div>'
+        : '<p class="muted" style="margin-top:.6rem">Nenhum lançamento manual. As vendas dos pedidos entram aqui conforme o backend registra.</p>') +
+    '</section>';
+  const form = (entry) => {
+    const m = openModal(modalHead(entry ? 'Editar lançamento' : 'Novo lançamento') +
+      '<div id="entry-error"></div><form id="entry-form">' +
+      '<div class="form-row">' +
+        field('Tipo', '<select name="type"><option value="income"' + (entry && entry.type === 'income' ? ' selected' : '') + '>Receita</option>' +
+          '<option value="expense"' + (entry && (entry.type === 'expense' || entry.type === 'despesa') ? ' selected' : '') + '>Despesa / conta</option></select>') +
+        field('Valor (R$) *', '<input name="amount" type="number" step="0.01" min="0" required value="' + esc(entry ? num(entry.amount) : '') + '">') +
+      '</div>' +
+      field('Descrição *', '<input name="description" required maxlength="120" value="' + esc(entry ? pick(entry, ['description', 'name'], '') : '') + '" placeholder="Ex.: Aluguel, fornecedor de bebidas…">') +
+      '<div class="form-row">' +
+        field('Categoria', '<input name="category" maxlength="60" value="' + esc(entry ? (entry.category || '') : '') + '">') +
+        field('Data / vencimento', '<input name="date" type="date" value="' + esc(entry && (entry.date || entry.dueDate) ? String(entry.date || entry.dueDate).slice(0, 10) : new Date().toISOString().slice(0, 10)) + '">') +
+      '</div>' +
+      '<button class="btn btn-gold btn-block" type="submit">Salvar lançamento</button></form>');
+    $('#entry-form', m).onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = { type: String(fd.get('type')), amount: num(fd.get('amount')),
+        description: String(fd.get('description')).trim(), category: String(fd.get('category')).trim(),
+        date: fd.get('date') || null, dueDate: fd.get('date') || null };
+      try {
+        if (entry) await api('/api/finance/entries/' + encodeURIComponent(entry.id), { method: 'PUT', body: payload });
+        else await api('/api/finance/entries', { method: 'POST', body: payload });
+        closeModal(); toast('Lançamento salvo!'); tabFinance(box);
+      } catch (err) { showError($('#entry-error', m), err); }
+    };
+  };
+  $('#new-entry').onclick = () => form(null);
+  $$('[data-edit-entry]', box).forEach((b) => b.onclick = () => form(entries.find((x) => String(x.id) === b.dataset.editEntry)));
+  $$('[data-del-entry]', box).forEach((b) => b.onclick = async () => {
+    if (await confirmDialog('Excluir lançamento?', 'Ele sai do fechamento do período.', 'Excluir')) {
+      try { await api('/api/finance/entries/' + encodeURIComponent(b.dataset.delEntry), { method: 'DELETE' }); toast('Lançamento excluído.'); tabFinance(box); }
+      catch (e) { toast(e.message, true); }
+    }
+  });
+}
+
+/* ---------- Mensagens / automações ---------- */
+async function tabMessages(box) {
+  const templates = messageTemplates();
+  const rest = Object.assign({}, meRestaurant(), session.settings || {});
+  const extras = {
+    retorno: pick(session.settings || {}, ['returnCouponTemplate'], 'Olá, {cliente}! Sentimos sua falta no {restaurante}. Use o cupom VOLTE10 e ganhe 10% no próximo pedido. 🍽️'),
+    aniversario: pick(session.settings || {}, ['birthdayTemplate'], 'Feliz aniversário, {cliente}! 🎂 Para comemorar, você tem uma sobremesa por nossa conta no {restaurante} esta semana.'),
+    parado: 'Olá, {cliente}! Seu pedido #{pedido} está demorando mais que o normal e já estamos cuidando dele. Obrigado pela paciência! 🙏'
+  };
+  box.innerHTML = pageHead('Mensagens e automações', 'Textos prontos com prévia. Você revisa e envia pelo seu WhatsApp — nada sai automaticamente.') +
+    '<section class="card"><h3>Mensagens por status do pedido</h3><p class="muted small" style="margin:.4rem 0 1rem">Use {cliente}, {pedido}, {total}, {restaurante} e {mesa} — trocamos pelos dados reais.</p>' +
+    '<form id="templates-form">' +
+    ORDER_STATUSES.map(([status, label]) =>
+      field(label, '<textarea name="tpl-' + status + '" rows="2" maxlength="500">' + esc(templates[status] || '') + '</textarea>')).join('') +
+    '<h3 style="margin:1.2rem 0 .8rem">Cliente que volta</h3>' +
+    field('Cupom de retorno', '<textarea name="tpl-retorno" rows="2" maxlength="500">' + esc(extras.retorno) + '</textarea>') +
+    field('Aniversário', '<textarea name="tpl-aniversario" rows="2" maxlength="500">' + esc(extras.aniversario) + '</textarea>') +
+    field('Alerta de pedido parado', '<textarea name="tpl-parado" rows="2" maxlength="500">' + esc(extras.parado) + '</textarea>') +
+    '<div id="tpl-error"></div><button class="btn btn-gold" type="submit">Salvar mensagens</button></form></section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Enviar agora (prévia)</h3>' +
+    '<p class="muted small" style="margin:.4rem 0 1rem">Escolha um pedido recente para montar a mensagem com os dados dele.</p>' +
+    '<div class="toolbar"><select id="msg-order" class="grow" aria-label="Pedido"><option value="">Carregando pedidos…</option></select>' +
+    '<select id="msg-kind" aria-label="Tipo de mensagem">' +
+      ORDER_STATUSES.map(([s, l]) => '<option value="' + s + '">' + esc(l) + '</option>').join('') +
+      '<option value="retorno">Cupom de retorno</option><option value="aniversario">Aniversário</option>' +
+      '<option value="parado">Pedido parado</option></select></div>' +
+    '<label class="field"><span>Prévia</span><textarea id="msg-preview" rows="3"></textarea></label>' +
+    '<div style="display:flex;gap:.6rem;flex-wrap:wrap"><button class="btn btn-ghost" id="msg-copy">Copiar</button>' +
+    '<a class="btn btn-gold" id="msg-wa" target="_blank" rel="noopener" href="#">Abrir no WhatsApp</a></div>' +
+    '<div id="msg-history" style="margin-top:1.2rem"></div></section>';
+  let orders = [];
+  try { orders = asArray(await api('/api/orders'), ['orders', 'items', 'data']); } catch (e) { orders = []; }
+  const orderSel = $('#msg-order', box);
+  orderSel.innerHTML = orders.length
+    ? orders.slice(0, 50).map((o) => '<option value="' + esc(o.id) + '">#' + esc(pick(o, ['code', 'number', 'id'], '')) +
+        ' · ' + esc(orderCustomer(o).name) + ' · ' + esc(orderPlace(o)) + ' · ' + money(orderTotal(o)) + '</option>').join('')
+    : '<option value="">Nenhum pedido ainda</option>';
+  const preview = () => {
+    const order = orders.find((o) => String(o.id) === orderSel.value) || { customerName: 'cliente', code: '—', total: 0 };
+    const kind = $('#msg-kind', box).value;
+    const tpl = kind in extras ? extras[kind] : (messageTemplates()[kind] || '');
+    const text = fillTemplate(tpl, order);
+    $('#msg-preview', box).value = text;
+    const phone = orderCustomer(order).phone;
+    const wa = $('#msg-wa', box);
+    wa.href = phone ? waLink(phone, text) : '#';
+    wa.classList.toggle('btn-ghost', !phone);
+    wa.textContent = phone ? 'Abrir no WhatsApp' : 'Cliente sem WhatsApp no pedido';
+    loadHistory(orderSel.value);
+  };
+  const loadHistory = async (orderId) => {
+    const hist = $('#msg-history', box);
+    if (!orderId) { hist.innerHTML = ''; return; }
+    try {
+      const msgs = asArray(await api('/api/messages?orderId=' + encodeURIComponent(orderId)), ['messages', 'items', 'data']);
+      hist.innerHTML = msgs.length ? '<h4>Histórico deste pedido</h4>' + msgs.map((m) =>
+        '<p class="muted small" style="margin-top:.4rem">' + fmtDateTime(pick(m, ['createdAt', 'date'], null)) + ' — ' +
+        esc(pick(m, ['text', 'message', 'body'], '')) + '</p>').join('') : '';
+    } catch (e) { hist.innerHTML = ''; }
+  };
+  orderSel.onchange = preview;
+  $('#msg-kind', box).onchange = preview;
+  $('#msg-copy', box).onclick = () => copyText($('#msg-preview', box).value, 'Mensagem copiada!');
+  preview();
+  $('#templates-form', box).onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const next = {};
+    ORDER_STATUSES.forEach(([s]) => { next[s] = String(fd.get('tpl-' + s) || '').trim(); });
+    try {
+      session.settings = await api('/api/settings', { method: 'PUT', body: {
+        templates: next,
+        returnCouponTemplate: String(fd.get('tpl-retorno') || '').trim(),
+        birthdayTemplate: String(fd.get('tpl-aniversario') || '').trim()
+      } }) || session.settings;
+      if (session.settings) session.settings.templates = next;
+      toast('Mensagens salvas!');
+      preview();
+    } catch (err) { showError($('#tpl-error', box), err); }
+  };
+  void rest;
+}
+
+/* ---------- Clientes (derivados dos pedidos) ---------- */
+async function tabCustomers(box) {
+  loading(box);
+  let orders = [];
+  try { orders = asArray(await api('/api/orders'), ['orders', 'items', 'data']); }
+  catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
+  const map = new Map();
+  orders.forEach((o) => {
+    const c = orderCustomer(o);
+    const key = onlyDigits(c.phone) || c.email || c.name;
+    if (!map.has(key)) map.set(key, { name: c.name, phone: c.phone, email: c.email, orders: 0, spent: 0, last: null });
+    const row = map.get(key);
+    row.orders += 1;
+    if (normStatus(o.status) !== 'cancelado') row.spent += orderTotal(o);
+    const when = orderWhen(o);
+    if (when && (!row.last || new Date(when) > new Date(row.last))) row.last = when;
+  });
+  const customers = Array.from(map.values()).sort((a, b) => b.spent - a.spent);
+  box.innerHTML = pageHead('Clientes', 'Quem já pediu, quanto gastou e quando voltou.') +
+    (customers.length ? '<section class="card"><div class="tbl-wrap"><table class="tbl">' +
+      '<thead><tr><th>Cliente</th><th>Contato</th><th>Pedidos</th><th>Total gasto</th><th>Último pedido</th><th></th></tr></thead><tbody>' +
+      customers.map((c) => '<tr><td><strong>' + esc(c.name) + '</strong></td><td>' + esc(c.phone || c.email || '—') + '</td>' +
+        '<td>' + c.orders + '</td><td>' + money(c.spent) + '</td><td>' + fmtDate(c.last) + '</td>' +
+        '<td>' + (c.phone ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' +
+          esc(waLink(c.phone, 'Olá, ' + c.name + '! Aqui é do restaurante. Temos novidades no cardápio para você. 🍽️')) + '">WhatsApp</a>' : '') +
+        '</td></tr>').join('') + '</tbody></table></div></section>'
+      : '<div class="empty">Ainda sem clientes. Eles aparecem aqui conforme os pedidos entram pelo cardápio.</div>');
+}
+
+/* ---------- Agente (Enterprise) ---------- */
+async function tabAgent(box) {
+  box.innerHTML = pageHead('Agente de atendimento', 'Perguntas dos clientes no cardápio e o que ele não soube responder.');
+  if (!hasFeature('agent')) {
+    box.innerHTML += upsellHtml('Atenda clientes no cardápio 24h com o agente');
+    return;
+  }
+  const body = document.createElement('div');
+  body.innerHTML = '<div class="spinner" role="status" aria-label="Carregando conversas"></div>';
+  box.appendChild(body);
+  try {
+    const questions = asArray(await api('/api/agent/questions'), ['questions', 'items', 'data']);
+    body.innerHTML = questions.length
+      ? '<div class="grid grid-2">' + questions.map((q) =>
+          '<article class="card"><p><strong>' + esc(pick(q, ['question', 'message', 'text'], '')) + '</strong></p>' +
+          (pick(q, ['answer', 'reply', 'response'], null)
+            ? '<p class="muted" style="margin-top:.5rem">🤖 ' + esc(pick(q, ['answer', 'reply', 'response'], '')) + '</p>'
+            : '<p style="margin-top:.5rem"><span class="badge badge-warn">Sem resposta</span> ' +
+              '<span class="muted small">Cadastre essa informação no cardápio/ajustes para o agente aprender.</span></p>') +
+          '<p class="muted small" style="margin-top:.6rem">' + fmtDateTime(pick(q, ['createdAt', 'date'], null)) + '</p></article>').join('') + '</div>'
+      : '<div class="empty">Nenhuma pergunta ainda. O agente responde no cardápio público usando seus pratos, horários e informações cadastradas.</div>';
+  } catch (e) {
+    body.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>';
+  }
+}
+
+/* ---------- Equipe / convites ---------- */
+async function tabTeam(box) {
+  loading(box);
+  let users = [];
+  try { users = asArray(await api('/api/users'), ['users', 'items', 'data', 'members']); }
+  catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
+  const roleLabel = (r) => ({ owner: 'Dono(a)', admin: 'Administrador', manager: 'Gerente',
+    kitchen: 'Cozinha', waiter: 'Atendimento', staff: 'Equipe', viewer: 'Somente leitura' })[String(r || 'staff').toLowerCase()] || r;
+  box.innerHTML = pageHead('Equipe', 'Quem acessa o painel e com qual perfil.',
+      '<button class="btn btn-gold" id="invite-btn">+ Convidar pessoa</button>') +
+    (users.length ? '<section class="card"><div class="tbl-wrap"><table class="tbl">' +
+      '<thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Status</th><th></th></tr></thead><tbody>' +
+      users.map((u) => '<tr><td><strong>' + esc(pick(u, ['name', 'ownerName'], '—')) + '</strong></td>' +
+        '<td>' + esc(u.email || '—') + '</td><td><span class="badge">' + esc(roleLabel(u.role)) + '</span></td>' +
+        '<td>' + esc(u.status === 'invited' || u.pending ? 'Convite pendente' : 'Ativo') + '</td>' +
+        '<td><div class="row-actions">' +
+          '<button class="btn btn-ghost btn-sm" data-role-user="' + esc(u.id) + '">Perfil</button>' +
+          '<button class="btn btn-danger btn-sm" data-del-user="' + esc(u.id) + '">Remover</button></div></td></tr>').join('') +
+      '</tbody></table></div></section>'
+      : '<div class="empty">Só você por aqui. Convide a cozinha e o atendimento para acompanhar os pedidos.</div>');
+  $('#invite-btn').onclick = () => {
+    const m = openModal(modalHead('Convidar para a equipe', 'A pessoa recebe um link/código para criar o acesso.') +
+      '<div id="invite-error"></div><form id="invite-form">' +
+      field('E-mail da pessoa *', '<input name="email" type="email" required>') +
+      field('Perfil', '<select name="role"><option value="cozinha">Cozinha (vê e avança pedidos)</option>' +
+        '<option value="atendimento">Atendimento</option><option value="gerente">Gerente</option>' +
+        '<option value="dono">Dono</option></select>') +
+      '<button class="btn btn-gold btn-block" type="submit">Criar convite</button></form><div id="invite-result"></div>');
+    $('#invite-form', m).onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const data = await api('/api/users', { method: 'POST', body: {
+          email: String(fd.get('email')).trim(), role: String(fd.get('role')), invite: true } });
+        const token = pick(data || {}, ['inviteToken', 'token', 'code'], '');
+        const link = pick(data || {}, ['inviteUrl', 'url'], token ? location.origin + '/convite?token=' + encodeURIComponent(token) : '');
+        $('#invite-result', m).innerHTML = '<div class="alert alert-ok" style="margin-top:1rem">Convite criado!' +
+          (link ? '<br><span style="word-break:break-all">' + esc(link) + '</span>' +
+            '<div style="margin-top:.6rem"><button class="btn btn-gold btn-sm" id="copy-invite">Copiar link do convite</button></div>'
+            : ' Avise a pessoa para conferir o e-mail.') + '</div>';
+        const copyBtn = $('#copy-invite', m);
+        if (copyBtn) copyBtn.onclick = () => copyText(link, 'Link do convite copiado!');
+        setTimeout(() => { if (currentTab() === 'equipe') tabTeam(box); }, 600);
+      } catch (err) { showError($('#invite-error', m), err); }
+    };
+  };
+  $$('[data-role-user]', box).forEach((b) => b.onclick = () => {
+    const u = users.find((x) => String(x.id) === b.dataset.roleUser);
+    const m = openModal(modalHead('Perfil de ' + pick(u, ['name', 'email'], 'usuário')) +
+      '<form id="role-form">' + field('Perfil', '<select name="role">' +
+        [['cozinha', 'Cozinha'], ['atendimento', 'Atendimento'], ['gerente', 'Gerente'], ['dono', 'Dono']]
+          .map(([v, l]) => '<option value="' + v + '"' + (u && u.role === v ? ' selected' : '') + '>' + l + '</option>').join('') +
+        '</select>') + '<button class="btn btn-gold btn-block" type="submit">Salvar perfil</button></form>');
+    $('#role-form', m).onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await api('/api/users/' + encodeURIComponent(u.id), { method: 'PUT', body: { role: String(new FormData(e.target).get('role')) } });
+        closeModal(); toast('Perfil atualizado!'); tabTeam(box);
+      } catch (err) { toast(err.message, true); }
+    };
+  });
+  $$('[data-del-user]', box).forEach((b) => b.onclick = async () => {
+    if (await confirmDialog('Remover da equipe?', 'A pessoa perde o acesso ao painel imediatamente.', 'Remover')) {
+      try { await api('/api/users/' + encodeURIComponent(b.dataset.delUser), { method: 'DELETE' }); toast('Acesso removido.'); tabTeam(box); }
+      catch (e) { toast(e.message, true); }
+    }
+  });
+}
+
+/* ---------- Planos ---------- */
+async function tabPlans(box) {
+  loading(box);
+  let plans = PLAN_FALLBACK;
+  try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* fallback */ }
+  try { session.plan = await api('/api/plan'); } catch (e) { /* mantém */ }
+  const plan = session.plan || {};
+  const current = planById(plans, currentPlanId());
+  const status = String(pick(plan, ['status', 'state'], 'active')).toLowerCase();
+  const statusBadge = ['active', 'paid', 'trial'].includes(status)
+    ? '<span class="badge badge-ok">Ativo</span>'
+    : ['overdue', 'expired', 'maintenance_overdue'].includes(status)
+      ? '<span class="badge badge-danger">Manutenção vencida</span>'
+      : '<span class="badge badge-warn">Aguardando pagamento</span>';
+  const history = asArray(plan, ['history', 'payments', 'invoices']);
+  box.innerHTML = pageHead('Planos', 'Seu plano, vencimento e renovação.') +
+    '<section class="card card-gold"><div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center">' +
+      '<div style="margin-right:auto"><p class="eyebrow">Plano atual</p><h3 style="font-size:1.7rem">' + esc(current.name) + '</h3>' +
+      '<p class="muted">' + money(current.activation) + ' ativação · ' + money(current.monthly) + '/mês de manutenção</p>' +
+      '<p class="muted">Vencimento da manutenção: <strong style="color:var(--cream)">' +
+        fmtDate(pick(plan, ['maintenanceDueAt', 'dueAt', 'expiresAt', 'currentPeriodEnd', 'renewsAt'], null)) + '</strong></p></div>' +
+      '<div>' + statusBadge + '</div></div>' +
+      '<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.3rem">' +
+        '<button class="btn btn-gold" id="renew-maintenance">Renovar manutenção (' + money(current.monthly) + ')</button>' +
+        (!isEnterprise() ? '<button class="btn btn-ghost" data-upgrade>Fazer upgrade para Enterprise</button>' : '') +
+      '</div><p class="muted small" style="margin-top:.9rem">Os primeiros 30 dias de manutenção foram incluídos na ativação. ' +
+      'Se a manutenção vencer, site, agente e pagamento online pausam até renovar; cardápio e dados ficam guardados.</p></section>' +
+    '<div class="grid grid-2" style="margin-top:1.1rem;align-items:stretch">' +
+      plans.map((p) => planCard(p, p.id === 'enterprise', p.id === 'empresarial'
+        ? ['Pagamento online Pix/cartão', 'Site profissional no Google', 'Agente de atendimento'] : [])).join('') +
+    '</div>' +
+    (history.length ? '<section class="card" style="margin-top:1.1rem"><h3>Histórico de pagamentos</h3>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>' +
+      history.map((h) => '<tr><td>' + fmtDate(pick(h, ['date', 'createdAt', 'paidAt'], null)) + '</td><td>' +
+        esc(pick(h, ['description', 'kind', 'type'], 'Pagamento')) + '</td><td>' + money(pick(h, ['amount', 'value', 'total'], 0)) +
+        '</td><td>' + esc(pick(h, ['status'], '—')) + '</td></tr>').join('') + '</tbody></table></div></section>' : '');
+  $('#renew-maintenance').onclick = (e) => startCheckout('maintenance', null, e.currentTarget);
+  $$('.plan-card .btn', box).forEach((b) => {
+    const href = b.getAttribute('href') || '';
+    if (href.includes('plan=' + currentPlanId())) { b.textContent = 'Plano atual'; b.removeAttribute('href'); b.classList.add('btn-ghost'); }
+    else if (href.includes('enterprise')) {
+      b.textContent = 'Fazer upgrade';
+      b.removeAttribute('href');
+      b.onclick = (e) => { e.preventDefault(); startCheckout('upgrade', 'enterprise', b); };
+    }
+  });
+}
+
+/* ---------- Ajustes ---------- */
+async function tabSettings(box) {
+  loading(box);
+  let s = {};
+  try { s = await api('/api/settings') || {}; session.settings = s; }
+  catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
+  const rest = Object.assign({}, meRestaurant(), s);
+  const logo = safeUrl(pick(rest, ['logo', 'logoUrl'], ''));
+  const cover = safeUrl(pick(rest, ['cover', 'coverUrl'], ''));
+  const cfg = s.orderConfig || s.config || s;
+  box.innerHTML = pageHead('Ajustes', 'Marca, horários e regras dos pedidos.') +
+    '<form id="settings-form"><div id="settings-error"></div>' +
+    '<section class="card"><h3>Identidade do restaurante</h3><div style="height:.8rem"></div>' +
+      '<div class="form-row">' +
+        field('Nome do restaurante', '<input name="restaurantName" maxlength="90" value="' + esc(pick(rest, ['restaurantName', 'name'], '')) + '">') +
+        field('Endereço do cardápio (slug)', '<input name="slug" maxlength="60" value="' + esc(rest.slug || '') + '">', 'Trocar muda o link e os QR Codes.') +
+      '</div><div class="form-row">' +
+        field('WhatsApp', '<input name="whatsapp" maxlength="20" value="' + esc(rest.whatsapp || '') + '">') +
+        field('Instagram', '<input name="instagram" maxlength="60" value="' + esc(rest.instagram || '') + '" placeholder="@seurestaurante">') +
+      '</div>' +
+      field('Endereço', '<input name="address" maxlength="180" value="' + esc(rest.address || '') + '">') +
+      field('Horários', '<input name="hours" maxlength="200" value="' + esc(typeof rest.hours === 'string' ? rest.hours : '') + '" placeholder="Ter a dom, 11h às 23h">') +
+      '<div class="form-row">' +
+        field('Logo', '<input name="logoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif">' +
+          '<img class="img-preview" id="set-logo-preview" alt="Logo atual" ' + (logo ? 'src="' + esc(logo) + '"' : 'hidden') + '>') +
+        field('Foto de capa', '<input name="coverFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif">' +
+          '<img class="img-preview" id="set-cover-preview" alt="Capa atual" ' + (cover ? 'src="' + esc(cover) + '"' : 'hidden') + '>') +
+      '</div><div class="form-row">' +
+        field('Cor da marca', '<input name="brandColor" type="color" value="' + esc(/^#[0-9a-f]{6}$/i.test(rest.brandColor || '') ? rest.brandColor : '#c9a45c') + '">') +
+        field('Cor de destaque', '<input name="accentColor" type="color" value="' + esc(/^#[0-9a-f]{6}$/i.test(rest.accentColor || '') ? rest.accentColor : '#e3c47f') + '">') +
+      '</div></section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Pedidos</h3><div style="height:.8rem"></div>' +
+      '<label class="check"><input type="checkbox" name="acceptTable" ' + (cfg.acceptTable !== false ? 'checked' : '') + '><span>Aceitar pedidos na mesa (QR Code)</span></label>' +
+      '<label class="check"><input type="checkbox" name="acceptPickup" ' + (cfg.acceptPickup !== false ? 'checked' : '') + '><span>Aceitar retirada no balcão</span></label>' +
+      '<label class="check"><input type="checkbox" name="acceptDelivery" ' + (cfg.acceptDelivery ? 'checked' : '') + '><span>Aceitar delivery</span></label>' +
+      '<label class="check"><input type="checkbox" name="open" ' + (cfg.open !== false && cfg.isOpen !== false ? 'checked' : '') + '><span>Restaurante aberto para pedidos agora</span></label>' +
+      '<div class="form-row" style="margin-top:.8rem">' +
+        field('Taxa de entrega (R$)', '<input name="deliveryFee" type="number" step="0.01" min="0" value="' + esc(num(cfg.deliveryFee)) + '">') +
+        field('Pedido mínimo (R$)', '<input name="minOrder" type="number" step="0.01" min="0" value="' + esc(num(cfg.minOrder)) + '">') +
+      '</div>' +
+      field('Tempo estimado (minutos)', '<input name="estimatedMinutes" type="number" min="1" max="240" value="' + esc(num(cfg.estimatedMinutes, 35)) + '">') +
+    '</section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Pagamento online e site ' +
+      (isEnterprise() ? '' : '<span class="badge">Enterprise</span>') + '</h3>' +
+      (isEnterprise()
+        ? '<div style="height:.8rem"></div><div class="form-row">' +
+          field('Handle InfinitePay', '<input name="infinitepayHandle" maxlength="60" value="' + esc(pick(s, ['infinitepayHandle', 'infinitePayHandle', 'paymentHandle'], '')) + '" placeholder="$seurestaurante">',
+            'É para essa conta que o Pix/cartão dos clientes é direcionado.') +
+          field('Status do site', '<select name="siteEnabled"><option value="true"' + (s.siteEnabled !== false ? ' selected' : '') + '>Publicado</option>' +
+            '<option value="false"' + (s.siteEnabled === false ? ' selected' : '') + '>Pausado</option></select>') +
+          '</div>' +
+          (rest.slug ? '<p class="muted small">Site: <a href="/site/' + esc(rest.slug) + '" target="_blank" rel="noopener">' +
+            esc(location.origin + '/site/' + rest.slug) + '</a></p>' : '')
+        : '<p class="muted" style="margin:.6rem 0 1rem">Pagamento online Pix/cartão, site profissional e agente de atendimento fazem parte do Enterprise.</p>' +
+          '<button type="button" class="btn btn-gold" data-upgrade>Fazer upgrade para Enterprise</button>') +
+    '</section>' +
+    '<button class="btn btn-gold btn-block" type="submit" style="margin-top:1.2rem">Salvar ajustes</button></form>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Começar rápido</h3>' +
+      '<p class="muted" style="margin:.5rem 0 1rem">Cria categorias, produtos e mesas de demonstração para você ver o cardápio funcionando e editar por cima.</p>' +
+      '<button class="btn btn-ghost" id="seed-btn">Criar dados de demonstração</button></section>' +
+    '<section class="card" style="margin-top:1.1rem"><h3>Segurança</h3>' +
+      '<p class="muted" style="margin:.5rem 0 1rem">Gere novos códigos de recuperação. Os antigos param de funcionar.</p>' +
+      '<button class="btn btn-ghost" id="new-codes-btn">Gerar novos códigos de recuperação</button>' +
+      '<div id="new-codes"></div></section>';
+  const form = $('#settings-form', box);
+  bindImageInput(form.logoFile, $('#set-logo-preview', box), 600);
+  bindImageInput(form.coverFile, $('#set-cover-preview', box), 1400);
+  form.brandColor.addEventListener('input', () => applyBrand(form.brandColor.value, form.accentColor.value));
+  form.accentColor.addEventListener('input', () => applyBrand(form.brandColor.value, form.accentColor.value));
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(form);
+    const payload = {
+      restaurantName: String(fd.get('restaurantName')).trim(),
+      slug: slugify(fd.get('slug')),
+      whatsapp: String(fd.get('whatsapp')).trim(),
+      instagram: String(fd.get('instagram')).trim().replace(/^@/, ''),
+      address: String(fd.get('address')).trim(),
+      hours: String(fd.get('hours')).trim(),
+      brandColor: String(fd.get('brandColor')),
+      accentColor: String(fd.get('accentColor')),
+      acceptTable: fd.get('acceptTable') === 'on',
+      acceptPickup: fd.get('acceptPickup') === 'on',
+      acceptDelivery: fd.get('acceptDelivery') === 'on',
+      open: fd.get('open') === 'on',
+      deliveryFee: num(fd.get('deliveryFee')),
+      minOrder: num(fd.get('minOrder')),
+      estimatedMinutes: num(fd.get('estimatedMinutes'), 35)
+    };
+    if (form.logoFile.dataset.value) payload.logo = form.logoFile.dataset.value;
+    if (form.coverFile.dataset.value) payload.cover = form.coverFile.dataset.value;
+    if (isEnterprise()) {
+      payload.infinitepayHandle = String(fd.get('infinitepayHandle') || '').trim();
+      payload.siteEnabled = fd.get('siteEnabled') === 'true';
+    }
+    try {
+      session.settings = await api('/api/settings', { method: 'PUT', body: payload }) || payload;
+      toast('Ajustes salvos!');
+    } catch (err) { showError($('#settings-error', box), err); }
+  };
+  $('#seed-btn', box).onclick = async (e) => {
+    if (!(await confirmDialog('Criar dados de demonstração?', 'Categorias, produtos e mesas de exemplo serão adicionados ao seu cardápio.', 'Criar demonstração'))) return;
+    setBusy(e.currentTarget, true, 'Criando…');
+    try {
+      await api('/api/seed', { method: 'POST', body: { demo: true } });
+      toast('Demonstração criada! Veja em Cardápio e Mesas & QR.');
+    } catch (err) { toast(err.message, true); }
+    setBusy(e.currentTarget, false);
+  };
+  $('#new-codes-btn', box).onclick = async (e) => {
+    const m = openModal(modalHead('Gerar novos códigos', 'Os códigos antigos param de funcionar na hora. Confirme sua senha.') +
+      '<div id="codes-error"></div><form id="codes-form">' +
+      field('Sua senha *', '<input name="password" type="password" required autocomplete="current-password">') +
+      '<button class="btn btn-gold btn-block" type="submit">Gerar novos códigos</button></form>');
+    $('#codes-form', m).onsubmit = async (ev) => {
+      ev.preventDefault();
+      const btn = $('button[type=submit]', ev.target); setBusy(btn, true, 'Gerando…');
+      try {
+        const data = await api('/api/recovery-codes', { method: 'POST', body: { password: String(new FormData(ev.target).get('password')) } });
+        closeModal();
+      const codes = asArray(data, ['recoveryCodes', 'codes']);
+      $('#new-codes', box).innerHTML = codes.length
+        ? '<div class="alert alert-info" style="margin-top:1rem">Guarde agora — eles aparecem uma única vez.</div>' +
+          '<div class="recovery-codes">' + codes.map((c) => '<code>' + esc(typeof c === 'string' ? c : c.code) + '</code>').join('') + '</div>' +
+          '<button class="btn btn-ghost btn-sm" id="copy-new-codes">Copiar códigos</button>'
+        : '<div class="alert alert-info" style="margin-top:1rem">Novos códigos gerados.</div>';
+        const copyBtn = $('#copy-new-codes', box);
+        if (copyBtn) copyBtn.onclick = () => copyText(codes.map((c) => (typeof c === 'string' ? c : c.code)).join('\n'), 'Códigos copiados!');
+      } catch (err) { showError($('#codes-error', m), err); setBusy(btn, false); }
+    };
+  };
+}
+
+/* ================================================================
+   4. CARDÁPIO PÚBLICO  /cardapio/:slug?mesa=
+   ================================================================ */
+function publicDataNormalize(data) {
+  const d = data || {};
+  const restaurant = d.restaurant || d.tenant || d.settings || d;
+  return {
+    restaurant: restaurant,
+    categories: asArray(d, ['categories']),
+    products: asArray(d, ['products', 'items', 'menu']),
+    promotions: asArray(d, ['promotions', 'coupons']),
+    config: d.config || d.orderConfig || restaurant,
+    features: d.features || restaurant.features || {},
+    plan: pick(d, ['plan', 'planId'], pick(restaurant, ['plan', 'planId'], 'empresarial'))
+  };
+}
+function publicHasFeature(pub, name) {
+  const f = pub.features || {};
+  if (Array.isArray(f)) return f.includes(name);
+  if (f && name in f) return !!f[name];
+  return pub.plan === 'enterprise';
+}
+function productPrice(p) { return num(p.promoPrice) > 0 ? num(p.promoPrice) : num(p.price); }
+function productMedia(p) { return safeUrl(pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], ''), { video: true }); }
+
+async function viewPublicMenu(slug) {
+  const params = new URLSearchParams(location.search);
+  const mesa = params.get('mesa') || '';
+  loading();
+  let pub;
+  try {
+    pub = publicDataNormalize(await api('/api/public/' + encodeURIComponent(slug) +
+      (mesa ? '?mesa=' + encodeURIComponent(mesa) : '')));
+  } catch (e) {
+    app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
+      '<div style="font-size:2.4rem" aria-hidden="true">🍽️</div><h2 style="margin:.6rem 0">Cardápio não encontrado</h2>' +
+      '<p class="muted">' + esc(e.message) + '</p>' +
+      '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softwares</a></div></main>' + publicFooter();
+    bindPublicBurger();
+    return;
+  }
+  const r = pub.restaurant;
+  const name = pick(r, ['restaurantName', 'name'], 'Restaurante');
+  applyBrand(r.brandColor, r.accentColor);
+  document.title = name + ' — Cardápio';
+  const logo = safeUrl(pick(r, ['logo', 'logoUrl'], ''));
+  const cover = safeUrl(pick(r, ['cover', 'coverUrl'], ''));
+  const cfg = pub.config || {};
+  const isOpen = cfg.open !== false && cfg.isOpen !== false && r.open !== false;
+  const cart = [];
+  const catsWithProducts = pub.categories.filter((c) =>
+    pub.products.some((p) => String(pick(p, ['categoryId', 'category_id', 'category'], '')) === String(c.id)));
+  const uncategorized = pub.products.filter((p) =>
+    !pub.categories.some((c) => String(c.id) === String(pick(p, ['categoryId', 'category_id', 'category'], ''))));
+
+  app.innerHTML =
+    '<header class="topbar"><a class="brand-mark" href="/cardapio/' + esc(slug) + (mesa ? '?mesa=' + encodeURIComponent(mesa) : '') + '">' +
+      '<span class="brand-seal">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      '<span class="brand-name">' + esc(name) + '<small>' + (mesa ? 'Mesa ' + esc(mesa) : 'Cardápio digital') + '</small></span></a>' +
+      '<nav class="topnav"><a href="/site/' + esc(slug) + '">Site do restaurante</a></nav>' +
+      '<button class="burger only-mobile" id="menu-burger" aria-label="Abrir menu" aria-haspopup="true"><span></span></button></header>' +
+    '<section class="menu-hero">' +
+      (cover ? '<img class="cover" src="' + esc(cover) + '" alt="">' : '') + '<div class="shade"></div>' +
+      '<div class="menu-hero-inner">' +
+        (logo ? '<img class="menu-logo" src="' + esc(logo) + '" alt="Logo de ' + esc(name) + '">' : '') +
+        '<h1>' + esc(name) + '</h1>' +
+        '<p style="color:var(--cream-2);margin-top:.4rem">' +
+          [r.address, typeof r.hours === 'string' ? r.hours : '', mesa ? 'Você está na mesa ' + mesa : '']
+            .filter(Boolean).map(esc).join(' · ') + '</p>' +
+        '<p style="margin-top:.7rem"><span class="badge ' + (isOpen ? 'badge-ok' : 'badge-danger') + '">' +
+          (isOpen ? 'Aberto para pedidos' : 'Fechado no momento') + '</span>' +
+          (cfg.estimatedMinutes ? ' <span class="badge">⏱ ' + esc(cfg.estimatedMinutes) + ' min</span>' : '') +
+          (num(cfg.minOrder) ? ' <span class="badge">Mínimo ' + money(cfg.minOrder) + '</span>' : '') + '</p>' +
+      '</div></section>' +
+    '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
+      '<input id="menu-search" type="search" placeholder="🔎 Buscar no cardápio…" aria-label="Buscar no cardápio"></div>' +
+    '<nav class="cat-nav" aria-label="Categorias"><div class="cat-nav-inner">' +
+      catsWithProducts.map((c) => '<a href="#cat-' + esc(c.id) + '">' + esc(c.name) + '</a>').join('') +
+      (uncategorized.length ? '<a href="#cat-outros">Outros</a>' : '') +
+    '</div></nav>' +
+    '<main class="menu-wrap" id="menu-body"></main>' +
+    '<button class="btn btn-brand cart-fab" id="cart-fab" hidden></button>' +
+    (publicHasFeature(pub, 'agent')
+      ? '<button class="btn btn-ghost chat-fab" id="agent-fab" aria-label="Falar com o atendente virtual">🤖 Atendente</button>' : '') +
+    '<footer class="footer"><div class="wrap center">Cardápio digital por <a href="/">Arante Softwares — Cardápios Inteligentes</a></div></footer>';
+  $('#menu-burger').onclick = () => openDrawer(
+    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">' +
+      (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      '<span class="brand-name">' + esc(name) + '<small>Cardápio</small></span></span>' +
+      '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+    catsWithProducts.map((c) => '<a class="nav-item" href="#cat-' + esc(c.id) + '">' + esc(c.name) + '</a>').join('') +
+    '<div class="nav-sep"></div>' +
+    '<a class="nav-item" href="/site/' + esc(slug) + '">Site do restaurante</a>' +
+    (r.whatsapp ? '<a class="nav-item" target="_blank" rel="noopener" href="' + esc(waLink(r.whatsapp, 'Olá! Vim pelo cardápio digital.')) + '">WhatsApp do restaurante</a>' : '') +
+    (r.instagram ? '<a class="nav-item" target="_blank" rel="noopener" href="https://instagram.com/' + esc(String(r.instagram).replace(/^@/, '')) + '">Instagram</a>' : ''));
+
+  const body = $('#menu-body');
+  const productCard = (p) => {
+    const media = productMedia(p);
+    const available = p.available !== false && p.active !== false && num(p.stock, 1) > 0;
+    return '<button type="button" class="product' + (available ? '' : ' unavailable') + '" data-product="' + esc(p.id) + '"' +
+      (available ? '' : ' disabled aria-disabled="true"') + '>' +
+      '<span class="info"><strong>' + esc(p.name) + '</strong>' +
+      (p.featured ? ' <span class="badge">Destaque</span>' : '') +
+      (p.description ? '<span class="desc">' + esc(p.description) + '</span>' : '') +
+      '<span class="price">' + money(productPrice(p)) +
+        (num(p.promoPrice) > 0 && num(p.promoPrice) < num(p.price)
+          ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(p.price) + '</span>' : '') +
+        (available ? '' : ' · <span style="color:#f0a79c">Esgotado</span>') + '</span></span>' +
+      (media ? (isVideoUrl(media)
+        ? '<video class="media" src="' + esc(media) + '" muted playsinline loop preload="metadata" aria-label="Vídeo de ' + esc(p.name) + '"></video>'
+        : '<img class="media" src="' + esc(media) + '" alt="' + esc(p.name) + '" loading="lazy">') : '') +
+      '</button>';
+  };
+  const renderMenu = (filter) => {
+    const match = (p) => !filter || (String(p.name) + ' ' + String(p.description || '')).toLowerCase().includes(filter);
+    let html = '';
+    catsWithProducts.forEach((c) => {
+      const items = pub.products.filter((p) =>
+        String(pick(p, ['categoryId', 'category_id', 'category'], '')) === String(c.id) && match(p));
+      if (!items.length) return;
+      html += '<section id="cat-' + esc(c.id) + '" style="scroll-margin-top:140px;margin-top:2rem">' +
+        '<h2>' + esc(c.name) + '</h2>' +
+        (c.description ? '<p class="muted">' + esc(c.description) + '</p>' : '') +
+        '<div class="grid grid-2" style="margin-top:1rem">' + items.map(productCard).join('') + '</div></section>';
+    });
+    const others = uncategorized.filter(match);
+    if (others.length) {
+      html += '<section id="cat-outros" style="scroll-margin-top:140px;margin-top:2rem"><h2>Outros</h2>' +
+        '<div class="grid grid-2" style="margin-top:1rem">' + others.map(productCard).join('') + '</div></section>';
+    }
+    body.innerHTML = html || '<div class="empty" style="margin-top:2rem">Nada encontrado por aqui. Tente outra busca.</div>';
+    $$('[data-product]', body).forEach((b) => b.onclick = () =>
+      productModal(pub.products.find((p) => String(p.id) === b.dataset.product)));
+    $$('video.media', body).forEach((v) => {
+      v.addEventListener('mouseenter', () => v.play().catch(() => {}));
+      v.addEventListener('mouseleave', () => v.pause());
+    });
+  };
+  renderMenu('');
+  $('#menu-search').addEventListener('input', (e) => renderMenu(e.target.value.trim().toLowerCase()));
+
+  const cartTotal = () => cart.reduce((s, i) => s + i.unit * i.qty, 0);
+  const cartCount = () => cart.reduce((s, i) => s + i.qty, 0);
+  const updateFab = () => {
+    const fab = $('#cart-fab');
+    fab.hidden = cartCount() === 0;
+    fab.textContent = '🛒 Ver carrinho (' + cartCount() + ') · ' + money(cartTotal());
+  };
+  $('#cart-fab').onclick = () => checkoutModal();
+
+  function productModal(p) {
+    if (!p) return;
+    const media = productMedia(p);
+    const addons = asArray(p, ['addons', 'extras', 'options']);
+    let qty = 1;
+    const m = openModal(modalHead(p.name, p.description || '') +
+      (media ? (isVideoUrl(media)
+        ? '<video src="' + esc(media) + '" controls playsinline style="width:100%;border-radius:14px;margin-bottom:1rem;max-height:300px;object-fit:cover"></video>'
+        : '<img src="' + esc(media) + '" alt="' + esc(p.name) + '" style="width:100%;border-radius:14px;margin-bottom:1rem;max-height:300px;object-fit:cover">') : '') +
+      (addons.length ? '<h4 style="margin-bottom:.5rem">Adicionais</h4>' + addons.map((a, i) => {
+        const aName = typeof a === 'string' ? a : a.name;
+        const aPrice = num(typeof a === 'string' ? 0 : a.price);
+        return '<label class="check"><input type="checkbox" data-addon="' + i + '"><span style="flex:1">' + esc(aName) +
+          '</span><strong style="color:var(--accent)">+ ' + money(aPrice) + '</strong></label>';
+      }).join('') : '') +
+      '<label class="field" style="margin-top:1rem"><span>Observação</span>' +
+      '<input id="item-notes" maxlength="200" placeholder="Ex.: sem cebola, ponto da carne…"></label>' +
+      '<div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">' +
+        '<span class="qty"><button type="button" id="qty-minus" aria-label="Diminuir">−</button>' +
+        '<output id="qty-out" aria-live="polite">1</output>' +
+        '<button type="button" id="qty-plus" aria-label="Aumentar">+</button></span>' +
+        '<button class="btn btn-brand" id="add-cart" style="flex:1" ' + (isOpen ? '' : 'disabled') + '></button></div>' +
+      (isOpen ? '' : '<p class="alert alert-error" style="margin-top:1rem">O restaurante está fechado para pedidos agora.</p>'));
+    const chosen = () => $$('[data-addon]:checked', m).map((c) => addons[Number(c.dataset.addon)]);
+    const unit = () => productPrice(p) + chosen().reduce((s, a) => s + num(typeof a === 'string' ? 0 : a.price), 0);
+    const refresh = () => {
+      $('#qty-out', m).textContent = qty;
+      $('#add-cart', m).textContent = 'Adicionar · ' + money(unit() * qty);
+    };
+    $('#qty-minus', m).onclick = () => { qty = Math.max(1, qty - 1); refresh(); };
+    $('#qty-plus', m).onclick = () => { qty = Math.min(50, qty + 1); refresh(); };
+    $$('[data-addon]', m).forEach((c) => c.onchange = refresh);
+    refresh();
+    $('#add-cart', m).onclick = () => {
+      cart.push({
+        productId: p.id, name: p.name, qty: qty, unit: unit(),
+        addons: chosen().map((a) => ({ name: typeof a === 'string' ? a : a.name, price: num(typeof a === 'string' ? 0 : a.price) })),
+        notes: $('#item-notes', m).value.trim()
+      });
+      closeModal();
+      updateFab();
+      toast(p.name + ' adicionado ao carrinho 🛒');
+    };
+  }
+
+  function checkoutModal() {
+    const types = [];
+    if (cfg.acceptTable !== false) types.push(['mesa', mesa ? 'Na mesa ' + mesa : 'Na mesa']);
+    if (cfg.acceptPickup !== false) types.push(['retirada', 'Retirada']);
+    if (cfg.acceptDelivery) types.push(['delivery', 'Delivery']);
+    if (!types.length) types.push(['retirada', 'Retirada']);
+    let type = mesa && cfg.acceptTable !== false ? 'mesa' : types[0][0];
+    let coupon = null;
+    const m = openModal(modalHead('Seu pedido', name) +
+      '<div id="checkout-error"></div>' +
+      '<div id="cart-lines"></div>' +
+      '<div class="seg" id="type-seg" role="tablist" aria-label="Como quer receber" style="margin:1rem 0">' +
+        types.map(([id, label]) => '<button type="button" data-type="' + id + '" class="' + (id === type ? 'active' : '') + '">' + esc(label) + '</button>').join('') +
+      '</div><form id="checkout-form">' +
+      (type === 'mesa' && !mesa ? field('Número da mesa *', '<input name="table" required maxlength="20" placeholder="Ex.: 07">') : '') +
+      '<div id="table-field"></div>' +
+      field('Seu nome *', '<input name="customerName" required maxlength="80" autocomplete="name">') +
+      field('WhatsApp *', '<input name="customerPhone" required inputmode="tel" maxlength="20" placeholder="(92) 99999-9999" autocomplete="tel">') +
+      '<div id="address-field"></div>' +
+      '<div style="display:flex;gap:.6rem;align-items:flex-end">' +
+        '<label class="field" style="flex:1;margin:0"><span>Cupom de desconto</span>' +
+        '<input name="coupon" maxlength="30" placeholder="Ex.: VOLTE10" style="text-transform:uppercase"></label>' +
+        '<button type="button" class="btn btn-ghost" id="apply-coupon">Aplicar</button></div>' +
+      '<p id="coupon-msg" class="small" style="margin-top:.4rem"></p>' +
+      field('Observação do pedido', '<input name="notes" maxlength="240" placeholder="Algum recado para a cozinha?">') +
+      '<div class="totals" id="checkout-totals"></div>' +
+      '<button class="btn btn-brand btn-block" type="submit" id="send-order">Enviar pedido</button>' +
+      '<p class="muted small center" style="margin-top:.7rem">' +
+        (publicHasFeature(pub, 'onlinePayment')
+          ? 'Depois de enviar, você pode pagar online com Pix ou cartão.'
+          : 'O pagamento é feito no restaurante (Pix, cartão ou dinheiro).') + '</p>' +
+      '</form>', true);
+    const form = $('#checkout-form', m);
+    const totals = () => {
+      const subtotal = cartTotal();
+      const fee = type === 'delivery' ? num(cfg.deliveryFee) : 0;
+      let discount = 0;
+      if (coupon) {
+        if (coupon.type === 'free_delivery') discount = fee;
+        else if (coupon.type === 'fixed') discount = Math.min(subtotal, num(coupon.value));
+        else discount = subtotal * num(coupon.value) / 100;
+      }
+      return { subtotal: subtotal, fee: fee, discount: discount, total: Math.max(0, subtotal + fee - discount) };
+    };
+    const renderCart = () => {
+      $('#cart-lines', m).innerHTML = cart.length ? cart.map((i, idx) =>
+        '<div class="cart-line"><div style="flex:1"><strong>' + i.qty + '× ' + esc(i.name) + '</strong>' +
+        (i.addons.length ? '<br><span class="muted small">+ ' + i.addons.map((a) => esc(a.name)).join(', ') + '</span>' : '') +
+        (i.notes ? '<br><span class="small" style="color:var(--warn)">📝 ' + esc(i.notes) + '</span>' : '') +
+        '</div><strong>' + money(i.unit * i.qty) + '</strong>' +
+        '<button type="button" class="icon-btn" data-remove="' + idx + '" aria-label="Remover ' + esc(i.name) + '">✕</button></div>').join('')
+        : '<p class="muted center" style="padding:1rem">Carrinho vazio.</p>';
+      $$('[data-remove]', m).forEach((b) => b.onclick = () => {
+        cart.splice(Number(b.dataset.remove), 1);
+        updateFab();
+        if (!cart.length) closeModal(); else { renderCart(); renderTotals(); }
+      });
+    };
+    const renderTotals = () => {
+      const t = totals();
+      $('#checkout-totals', m).innerHTML =
+        '<div class="row"><span>Subtotal</span><span>' + money(t.subtotal) + '</span></div>' +
+        (t.fee ? '<div class="row"><span>Taxa de entrega</span><span>' + money(t.fee) + '</span></div>' : '') +
+        (t.discount ? '<div class="row"><span>Desconto do cupom</span><span>− ' + money(t.discount) + '</span></div>' : '') +
+        '<div class="row grand"><span>Total</span><span>' + money(t.total) + '</span></div>';
+    };
+    const renderTypeFields = () => {
+      $('#table-field', m).innerHTML = type === 'mesa' && !mesa
+        ? field('Número da mesa *', '<input name="table" required maxlength="20" placeholder="Ex.: 07">') : '';
+      $('#address-field', m).innerHTML = type === 'delivery'
+        ? field('Endereço de entrega *', '<input name="address" required maxlength="200" placeholder="Rua, número, bairro e referência">') : '';
+      renderTotals();
+    };
+    $$('#type-seg button', m).forEach((b) => b.onclick = () => {
+      type = b.dataset.type;
+      $$('#type-seg button', m).forEach((x) => x.classList.toggle('active', x === b));
+      renderTypeFields();
+    });
+    $('#apply-coupon', m).onclick = () => {
+      const code = String(form.coupon.value || '').trim().toUpperCase();
+      const msg = $('#coupon-msg', m);
+      if (!code) { coupon = null; msg.textContent = ''; renderTotals(); return; }
+      const found = pub.promotions.find((p) =>
+        String(pick(p, ['code', 'coupon'], '')).toUpperCase() === code && p.active !== false);
+      if (!found) {
+        coupon = null;
+        msg.innerHTML = '<span style="color:#f0a79c">Cupom não encontrado. Confira o código — a validação final é feita ao enviar o pedido.</span>';
+      } else if (num(found.minOrder) > cartTotal()) {
+        coupon = null;
+        msg.innerHTML = '<span style="color:#f0a79c">Este cupom vale para pedidos a partir de ' + money(found.minOrder) + '.</span>';
+      } else {
+        coupon = found;
+        msg.innerHTML = '<span style="color:#b7dca6">Cupom aplicado: ' + esc(promoSummary(found)) + ' 🎉</span>';
+      }
+      renderTotals();
+    };
+    renderCart();
+    renderTypeFields();
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const t = totals();
+      if (num(cfg.minOrder) && t.subtotal < num(cfg.minOrder)) {
+        showError($('#checkout-error', m), new ApiError(400, 'min_order',
+          'O pedido mínimo é ' + money(cfg.minOrder) + '. Adicione mais um item para continuar.'));
+        return;
+      }
+      const payload = {
+        type: type,
+        table: mesa || String(fd.get('table') || ''),
+        mesa: mesa || String(fd.get('table') || ''),
+        customerName: String(fd.get('customerName') || '').trim(),
+        customerPhone: String(fd.get('customerPhone') || '').trim(),
+        address: String(fd.get('address') || '').trim(),
+        coupon: String(fd.get('coupon') || '').trim().toUpperCase() || undefined,
+        notes: String(fd.get('notes') || '').trim(),
+        items: cart.map((i) => ({ productId: i.productId, quantity: i.qty, addons: i.addons, notes: i.notes }))
+      };
+      const btn = $('#send-order', m);
+      setBusy(btn, true, 'Enviando pedido…');
+      try {
+        const data = await api('/api/public/' + encodeURIComponent(slug) + '/orders', { method: 'POST', body: payload });
+        const order = (data && (data.order || data)) || {};
+        const code = pick(order, ['code', 'number', 'id'], '');
+        const token = pick(order, ['token', 'trackingToken', 'accessToken'], pick(data || {}, ['token'], ''));
+        cart.length = 0;
+        updateFab();
+        closeModal();
+        viewTracking(slug, code, token, pub);
+      } catch (err) {
+        showError($('#checkout-error', m), err);
+        setBusy(btn, false);
+      }
+    };
+  }
+
+  const agentFab = $('#agent-fab');
+  if (agentFab) agentFab.onclick = () => agentChatModal(slug, name);
+  /* Se voltou de um pedido (link de acompanhamento), abre o status. */
+  const trackCode = params.get('pedido');
+  const trackToken = params.get('token');
+  if (trackCode) viewTracking(slug, trackCode, trackToken || '', pub);
+}
+
+function agentChatModal(slug, restaurantName) {
+  const m = openModal(modalHead('Atendente virtual', restaurantName + ' · responde com base no cardápio e nas informações da casa.') +
+    '<div class="chat-box" id="chat-box"><div class="chat-msg">Olá! 👋 Posso ajudar com o cardápio, horários, entrega e pagamento. O que você quer saber?</div></div>' +
+    '<form id="chat-form" style="display:flex;gap:.6rem;margin-top:.8rem">' +
+    '<input id="chat-input" maxlength="500" placeholder="Pergunte aqui…" aria-label="Sua pergunta" autocomplete="off">' +
+    '<button class="btn btn-brand" type="submit">Enviar</button></form>');
+  const boxEl = $('#chat-box', m);
+  const addMsg = (text, mine) => {
+    const div = document.createElement('div');
+    div.className = 'chat-msg' + (mine ? ' me' : '');
+    div.textContent = text;
+    boxEl.appendChild(div);
+    boxEl.scrollTop = boxEl.scrollHeight;
+    return div;
+  };
+  $('#chat-form', m).onsubmit = async (e) => {
+    e.preventDefault();
+    const input = $('#chat-input', m);
+    const message = input.value.trim();
+    if (!message) return;
+    input.value = '';
+    addMsg(message, true);
+    const typing = addMsg('Digitando…', false);
+    try {
+      const data = await api('/api/public/' + encodeURIComponent(slug) + '/agent', { method: 'POST', body: { message: message } });
+      typing.textContent = pick(data || {}, ['reply', 'answer', 'message', 'text'],
+        'Não consegui responder agora. Chame a equipe pelo WhatsApp do restaurante, por favor.');
+    } catch (err) {
+      typing.textContent = err.message;
+    }
+    boxEl.scrollTop = boxEl.scrollHeight;
+  };
+}
+
+/* Acompanhamento do pedido com polling + pagamento online (Enterprise) */
+function viewTracking(slug, code, token, pub) {
+  const name = pick(pub.restaurant, ['restaurantName', 'name'], 'Restaurante');
+  let timer = null;
+  const m = openModal(modalHead('Pedido #' + code, name) +
+    '<div id="track-body"><div class="spinner" role="status" aria-label="Buscando seu pedido"></div></div>');
+  const body = $('#track-body', m);
+  const stop = () => clearInterval(timer);
+  const observer = new MutationObserver(() => { if (!document.body.contains(m)) { stop(); observer.disconnect(); } });
+  observer.observe(document.body, { childList: true, subtree: true });
+  const load = async () => {
+    try {
+      const data = await api('/api/public/' + encodeURIComponent(slug) + '/orders/' +
+        encodeURIComponent(code) + (token ? '?token=' + encodeURIComponent(token) : ''));
+      const order = (data && (data.order || data)) || {};
+      const status = normStatus(order.status);
+      const steps = ['novo', 'aceito', 'preparando', 'pronto', 'entregue'];
+      const idx = steps.indexOf(status);
+      const paid = order.paid === true || String(order.paymentStatus || '').toLowerCase() === 'paid';
+      const canPay = publicHasFeature(pub, 'onlinePayment') && !paid && status !== 'cancelado';
+      body.innerHTML =
+        (status === 'cancelado'
+          ? '<div class="alert alert-error">Este pedido foi cancelado. Se precisar, fale com o restaurante.</div>'
+          : '<div class="status-steps">' + steps.map((s, i) =>
+              '<div class="st' + (i <= idx ? ' done' : '') + '">' + esc(statusLabel(s).split(' /')[0]) + '</div>').join('') + '</div>' +
+            '<p class="center"><strong>' + esc(statusLabel(status)) + '</strong>' +
+            (order.estimatedMinutes ? ' · previsão de ' + esc(order.estimatedMinutes) + ' min' : '') + '</p>') +
+        '<div class="tbl-wrap" style="margin-top:1rem"><table class="tbl"><tbody>' +
+          orderItems(order).map((i) => '<tr><td>' + num(pick(i, ['quantity', 'qty'], 1)) + '× ' +
+            esc(pick(i, ['name', 'productName', 'title'], 'Item')) + '</td><td style="text-align:right">' +
+            money(num(pick(i, ['total', 'subtotal'], num(pick(i, ['price', 'unitPrice'], 0)) * num(pick(i, ['quantity', 'qty'], 1))))) + '</td></tr>').join('') +
+        '</tbody></table></div>' +
+        '<div class="totals"><div class="row grand"><span>Total</span><span>' + money(orderTotal(order)) + '</span></div></div>' +
+        (paid ? '<p class="center"><span class="badge badge-ok">Pago ✓</span></p>' : '') +
+        '<div style="display:grid;gap:.6rem;margin-top:1rem">' +
+          (canPay ? '<button class="btn btn-brand btn-block" id="pay-order">Pagar online com Pix ou cartão</button>' : '') +
+          '<button class="btn btn-ghost btn-block" id="copy-track">Copiar link de acompanhamento</button>' +
+          '<button class="btn btn-ghost btn-block" data-close-modal>Voltar ao cardápio</button>' +
+        '</div>';
+      const payBtn = $('#pay-order', body);
+      if (payBtn) payBtn.onclick = async () => {
+        setBusy(payBtn, true, 'Abrindo pagamento…');
+        try {
+          const pay = await api('/api/public/' + encodeURIComponent(slug) + '/orders/' +
+            encodeURIComponent(code) + '/pay', { method: 'POST', body: { token: token } });
+          const url = pick(pay || {}, ['checkoutUrl', 'url', 'paymentUrl'], '');
+          if (url && safeUrl(url)) { location.href = url; return; }
+          toast('O link de pagamento não veio. Tente de novo ou pague no restaurante.', true);
+        } catch (e) { toast(e.message, true); }
+        setBusy(payBtn, false);
+      };
+      $('#copy-track', body).onclick = () => copyText(
+        location.origin + '/cardapio/' + slug + '?pedido=' + encodeURIComponent(code) +
+        (token ? '&token=' + encodeURIComponent(token) : ''), 'Link de acompanhamento copiado!');
+      if (status === 'entregue' || status === 'cancelado') stop();
+    } catch (e) {
+      body.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>' +
+        '<button class="btn btn-ghost btn-block" data-close-modal>Voltar ao cardápio</button>';
+      stop();
+    }
+  };
+  load();
+  timer = setInterval(() => { if (!document.hidden) load(); }, 12000);
+}
+
+/* ================================================================
+   5. SITE PÚBLICO  /site/:slug
+   ================================================================ */
+async function viewPublicSite(slug) {
+  loading();
+  let pub;
+  try {
+    pub = publicDataNormalize(await api('/api/public/' + encodeURIComponent(slug)));
+  } catch (e) {
+    app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
+      '<h2>Site não encontrado</h2><p class="muted" style="margin-top:.6rem">' + esc(e.message) + '</p>' +
+      '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softwares</a></div></main>' + publicFooter();
+    bindPublicBurger();
+    return;
+  }
+  const r = pub.restaurant;
+  const name = pick(r, ['restaurantName', 'name'], 'Restaurante');
+  applyBrand(r.brandColor, r.accentColor);
+  document.title = name + (r.address ? ' — ' + r.address : '');
+  const logo = safeUrl(pick(r, ['logo', 'logoUrl'], ''));
+  const cover = safeUrl(pick(r, ['cover', 'coverUrl'], ''));
+  const featured = pub.products.filter((p) => p.featured && p.available !== false);
+  const highlights = (featured.length ? featured : pub.products.filter((p) => p.available !== false)).slice(0, 6);
+  app.innerHTML =
+    '<header class="topbar"><a class="brand-mark" href="/site/' + esc(slug) + '">' +
+      '<span class="brand-seal">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      '<span class="brand-name">' + esc(name) + '</span></a>' +
+      '<nav class="topnav"><a href="#destaques">Destaques</a><a href="#visite">Visite</a>' +
+      '<a class="btn btn-brand btn-sm" href="/cardapio/' + esc(slug) + '">Ver cardápio e pedir</a></nav>' +
+      '<button class="burger only-mobile" id="site-burger" aria-label="Abrir menu" aria-haspopup="true"><span></span></button></header>' +
+    '<main><section class="site-hero">' +
+      (cover ? '<img class="cover" src="' + esc(cover) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '') +
+      '<div class="shade" style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,4,.2),rgba(10,8,4,.9) 80%)"></div>' +
+      '<div class="menu-hero-inner" style="padding-bottom:3rem">' +
+        (logo ? '<img class="menu-logo" src="' + esc(logo) + '" alt="Logo de ' + esc(name) + '">' : '') +
+        '<p class="eyebrow">Bem-vindo</p><h1>' + esc(name) + '</h1>' +
+        '<p style="color:var(--cream-2);max-width:560px;margin:1rem 0 1.6rem">' +
+          esc(pick(r, ['description', 'about', 'slogan'], 'Sabor, cuidado e aquele atendimento que faz você voltar. Veja o cardápio e peça direto da mesa ou para retirar.')) + '</p>' +
+        '<div class="hero-cta"><a class="btn btn-brand" href="/cardapio/' + esc(slug) + '">Ver cardápio e pedir</a>' +
+        (r.whatsapp ? '<a class="btn btn-ghost" target="_blank" rel="noopener" href="' + esc(waLink(r.whatsapp, 'Olá! Vim pelo site de vocês.')) + '">Falar no WhatsApp</a>' : '') +
+        '</div></div></section>' +
+    (highlights.length ? '<section class="section" id="destaques"><div class="wrap">' +
+      '<p class="eyebrow center">Da nossa cozinha</p><h2 class="center" style="margin:.6rem 0 2.2rem">Destaques da casa</h2>' +
+      '<div class="grid grid-3">' + highlights.map((p) => {
+        const media = productMedia(p);
+        return '<article class="card" style="padding:0;overflow:hidden">' +
+          (media ? (isVideoUrl(media)
+            ? '<video src="' + esc(media) + '" muted playsinline loop preload="metadata" style="width:100%;height:190px;object-fit:cover"></video>'
+            : '<img src="' + esc(media) + '" alt="' + esc(p.name) + '" loading="lazy" style="width:100%;height:190px;object-fit:cover">') : '') +
+          '<div style="padding:1.2rem"><h3>' + esc(p.name) + '</h3>' +
+          (p.description ? '<p class="muted" style="margin:.4rem 0">' + esc(p.description) + '</p>' : '') +
+          '<p style="color:var(--accent);font-weight:800">' + money(productPrice(p)) + '</p></div></article>';
+      }).join('') + '</div>' +
+      '<p class="center" style="margin-top:2rem"><a class="btn btn-brand" href="/cardapio/' + esc(slug) + '">Ver cardápio completo</a></p>' +
+      '</div></section>' : '') +
+    '<section class="section" id="visite" style="background:var(--bg-2);border-top:1px solid var(--border-soft)"><div class="wrap">' +
+      '<p class="eyebrow center">Visite</p><h2 class="center" style="margin:.6rem 0 2rem">Onde e quando</h2>' +
+      '<div class="grid grid-3">' +
+        '<div class="card center"><div style="font-size:1.6rem" aria-hidden="true">📍</div><h3 style="margin:.5rem 0">Endereço</h3>' +
+          '<p class="muted">' + esc(r.address || 'Consulte pelo WhatsApp') + '</p></div>' +
+        '<div class="card center"><div style="font-size:1.6rem" aria-hidden="true">🕐</div><h3 style="margin:.5rem 0">Horários</h3>' +
+          '<p class="muted">' + esc(typeof r.hours === 'string' && r.hours ? r.hours : 'Consulte pelo WhatsApp') + '</p></div>' +
+        '<div class="card center"><div style="font-size:1.6rem" aria-hidden="true">💬</div><h3 style="margin:.5rem 0">Contato</h3>' +
+          '<p class="muted">' + (r.whatsapp ? esc(r.whatsapp) + '<br>' : '') +
+          (r.instagram ? '<a target="_blank" rel="noopener" href="https://instagram.com/' + esc(String(r.instagram).replace(/^@/, '')) + '">@' + esc(String(r.instagram).replace(/^@/, '')) + '</a>' : '') + '</p></div>' +
+      '</div></div></section></main>' +
+    '<footer class="footer"><div class="wrap" style="display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between">' +
+      '<span><strong style="color:var(--cream)">' + esc(name) + '</strong></span>' +
+      '<span>Site por <a href="/">Arante Softwares — Cardápios Inteligentes</a></span></div></footer>';
+  $('#site-burger').onclick = () => openDrawer(
+    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">' +
+      (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      '<span class="brand-name">' + esc(name) + '</span></span>' +
+      '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+    '<a class="nav-item" href="#destaques">Destaques</a><a class="nav-item" href="#visite">Visite</a>' +
+    '<div class="nav-sep"></div>' +
+    '<a class="btn btn-brand btn-block" href="/cardapio/' + esc(slug) + '">Ver cardápio e pedir</a>');
+}
+
+/* ---------------- roteador ---------------- */
+function route() {
+  closeDrawer();
+  closeModal();
+  clearInterval(kanbanTimer);
+  window.onhashchange = null;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  const menuMatch = path.match(/^\/cardapio\/([^/]+)$/);
+  const siteMatch = path.match(/^\/site\/([^/]+)$/);
+  if (path === '/') viewSales();
+  else if (path === '/cadastro') viewRegister();
+  else if (path === '/entrar' || path === '/login') viewLogin();
+  else if (path === '/recuperar') viewRecover();
+  else if (path === '/convite') viewInvite();
+  else if (path === '/pagamento/retorno' || path === '/pagamento' || path === '/retorno') viewPaymentReturn();
+  else if (path === '/painel' || path.startsWith('/painel/')) viewPanel();
+  else if (menuMatch) viewPublicMenu(decodeURIComponent(menuMatch[1]));
+  else if (siteMatch) viewPublicSite(decodeURIComponent(siteMatch[1]));
+  else {
+    resetBrand();
+    app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
+      '<h2>Página não encontrada</h2><p class="muted" style="margin:.6rem 0 1.2rem">O endereço que você abriu não existe por aqui.</p>' +
+      '<a class="btn btn-gold" href="/">Voltar ao início</a></div></main>' + publicFooter();
+    bindPublicBurger();
+  }
+  window.scrollTo({ top: 0 });
+}
+window.addEventListener('popstate', route);
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/"]');
+  if (!a || a.target === '_blank' || a.hasAttribute('download')) return;
+  const url = new URL(a.href, location.origin);
+  if (url.origin !== location.origin) return;
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/vendor/')) return;
+  /* âncoras da mesma página (categorias, seções) usam o comportamento nativo */
+  if (url.pathname === location.pathname && url.hash) return;
+  e.preventDefault();
+  history.pushState(null, '', url.pathname + url.search + url.hash);
+  route();
+});
+route();
