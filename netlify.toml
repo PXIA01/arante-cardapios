@@ -6,9 +6,10 @@
 #   PUBLIC_URL            (ex.: https://arante-cardapios.netlify.app)
 #   NODE_ENV=production, COOKIE_SECURE=1, TZ_NAME=America/Boa_Vista
 [build]
-  # Copia o frontend para dist/ (se public/ ainda não existir, publica vazio
-  # e a API continua funcionando).
-  command = "mkdir -p dist && (cp -R public/. dist/ 2>/dev/null || true)"
+  # Copia o frontend para dist/, incluindo public/vendor/qrcode.js
+  # (qrcode-generator local, sem CDN — QR das mesas). O build falha se a
+  # biblioteca sumir, para não publicar QR quebrado em silêncio.
+  command = "mkdir -p dist && cp -R public/. dist/ && test -f dist/vendor/qrcode.js && test -f dist/app.js"
   publish = "dist"
   functions = "netlify/functions"
 
