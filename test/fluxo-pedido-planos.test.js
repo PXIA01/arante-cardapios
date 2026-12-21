@@ -158,6 +158,7 @@ test('falha no checkout mantém pedido aguardando; tentar de novo ou trocar para
   const h = makeApp();
   const r = await h.register('empresarial');
   await h.activate(r);
+  await h.call('PATCH', '/api/settings', { cookie: r.cookie, body: { infinitepayHandle: 'casafluxo' } });
   const seed = await h.seed(r);
   const created = await h.call('POST', `/api/public/${r.slug}/orders`, {
     body: orderPayload(seed, { paymentMethod: 'online' }),
