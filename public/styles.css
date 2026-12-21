@@ -286,3 +286,7 @@ a.active .ico-nav,button:hover .ico-nav,a:hover .ico-nav{color:var(--gold-2)}
 .payment-option:has(input:checked){border-color:var(--gold);background:linear-gradient(150deg,rgba(201,164,92,.18),rgba(201,164,92,.05))}
 .payment-option input{width:20px;height:20px;margin-top:.15rem;accent-color:#c9a45c;flex:0 0 auto}
 .payment-option small{display:block;color:var(--muted);margin-top:.25rem;line-height:1.45}
+.payment-option-disabled{opacity:.72;cursor:not-allowed}
+.manual-pix-box{border:1px solid var(--border);border-radius:16px;padding:1rem;margin-top:1rem;text-align:center;background:var(--surface)}
+.manual-pix-box .field{text-align:left}
+.manual-pix-qr svg{width:220px;height:220px;max-width:100%}

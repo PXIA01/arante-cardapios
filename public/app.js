@@ -374,11 +374,11 @@ function confirmDialog(title, text, confirmLabel) {
 const PLAN_FALLBACK = [
   { id: 'empresarial', name: 'Empresarial', activation: 300, monthly: 99,
     features: ['Cardápio digital com QR Code na mesa', 'Pedidos em tempo real (kanban de atendimento)',
-      'Pagamento online Pix/cartão ou no balcão', 'Indicadores e mais vendidos',
+      'Pagamento online Pix/cartão, Pix manual de qualquer banco ou no balcão', 'Indicadores e mais vendidos',
       'Financeiro e fechamento', 'Edição completa do cardápio',
       'Mensagens prontas e automações de retorno'] },
   { id: 'enterprise', name: 'Enterprise', activation: 500, monthly: 147,
-    features: ['Tudo do Empresarial, incluindo pagamento online Pix/cartão',
+    features: ['Tudo do Empresarial, incluindo pagamento online e Pix manual',
       'Agente de atendimento no WhatsApp', 'Domínio próprio do restaurante',
       'Site profissional com SEO no Google'] }
 ];
@@ -441,7 +441,7 @@ function hasFeature(name) {
   const f = planFeatures();
   if (Array.isArray(f)) return f.includes(name);
   if (f && typeof f === 'object' && name in f) return !!f[name];
-  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', whatsappAgent: 'agenteWhatsapp', site: 'siteOficial', customDomain: 'dominioProprio' };
+  const aliases = { onlinePayment: 'pagamentoOnline', manualPix: 'pixManual', agent: 'agente', whatsappAgent: 'agenteWhatsapp', site: 'siteOficial', customDomain: 'dominioProprio' };
   if (aliases[name] && aliases[name] in f) return !!f[aliases[name]];
   const enterprise = currentPlanId() === 'enterprise' && planStatus() === 'active';
   const enterpriseOnly = ['site', 'website', 'agent', 'aiAgent', 'whatsappAgent', 'customDomain', 'seo'];
@@ -571,8 +571,9 @@ async function viewSales() {
       '<div class="grid">' +
       faq('O cliente precisa baixar aplicativo?', 'Não. Ele escaneia o QR Code da mesa e o cardápio abre no navegador do celular, rápido e sem cadastro para pedir.') +
       faq('Como recebo os pedidos?', 'No painel, em um kanban: Novo → Aceito → Preparando → Pronto → Entregue. Você avança com um toque (ou arrastando) e o cliente acompanha o status pelo celular.') +
-      faq('Como o cliente paga o pedido?', 'Nos dois planos, ao finalizar o pedido o cliente escolhe pagar online com Pix ou cartão pelo checkout da InfinitePay, ou pagar no balcão. O pedido só é marcado como pago depois da confirmação do pagamento.') +
-      faq('O pagamento online cai direto na minha conta?', 'Você configura seu handle InfinitePay no painel e o Pix/cartão dos clientes é direcionado para essa conta. Não fazemos split nem retemos o seu dinheiro: o recebimento segue as regras da InfinitePay.') +
+      faq('Como o cliente paga o pedido?', 'Nos dois planos, ao finalizar o cliente escolhe pagar online com Pix ou cartão pelo checkout da InfinitePay, pagar com Pix manual de qualquer banco ou pagar no balcão. No Pix manual, o cliente paga pela chave do restaurante e o pedido só marca pago depois que você confirma o recebimento no painel.') +
+      faq('Uso outro banco. Posso receber por Pix?', 'Sim. Configure sua chave Pix de qualquer banco em Ajustes > Pagamento: o sistema gera QR Code e Pix copia e cola com o valor exato do pedido. Como esse Pix não confirma sozinho, você confere no seu banco e confirma ou recusa no Kanban.') +
+      faq('O pagamento online cai direto na minha conta?', 'Você configura seu handle InfinitePay próprio no painel e o Pix/cartão dos clientes é direcionado para essa conta. Sem handle próprio, o checkout automático fica indisponível para restaurante real — nunca mandamos o pedido para a conta da plataforma. Não fazemos split nem retemos o seu dinheiro.') +
       faq('Como funciona o agente no WhatsApp?', 'No Enterprise, o agente responde dúvidas com os dados reais do restaurante — pratos, preços, horários e entrega — e manda o link do cardápio para o cliente fazer o pedido. A conexão do número é feita na implantação; perguntas sem resposta ficam registradas no painel para a equipe.') +
       faq('As mensagens de WhatsApp são automáticas?', 'As mensagens de status ficam prontas (confirmação, pedido pronto, cupom de retorno, aniversário) com prévia para você revisar e enviar pelo seu WhatsApp com um toque.') +
       faq('O Enterprise inclui domínio próprio e SEO?', 'Sim: domínio próprio, site profissional rápido com seus dados, horários e cardápio organizados para o Google encontrar seu restaurante, com status de implantação no painel. Ninguém pode garantir posição no Google, então não prometemos primeiro lugar.') +
@@ -1188,6 +1189,9 @@ function kanbanCard(o) {
     '<p class="total">' + money(orderTotal(o)) + '</p>' +
     '<div class="actions">' +
       (next ? '<button class="btn btn-gold btn-sm" data-advance="' + esc(o.id) + '" data-to="' + next[0] + '">→ ' + esc(next[1].split(' /')[0]) + '</button>' : '') +
+      (['pendente_pix', 'aguardando_confirmacao_pix'].includes(o.paymentStatus)
+        ? '<button class="btn btn-gold btn-sm" data-pix-confirm="' + esc(o.id) + '">Confirmar Pix</button>' +
+          '<button class="btn btn-danger btn-sm" data-pix-reject="' + esc(o.id) + '">Recusar Pix</button>' : '') +
       '<button class="btn btn-ghost btn-sm" data-detail="' + esc(o.id) + '">Detalhes</button>' +
       '<button class="btn btn-ghost btn-sm" data-msg="' + esc(o.id) + '">' + icon('message') + 'Mensagem</button>' +
       (status !== 'cancelado' && status !== 'entregue'
@@ -1209,7 +1213,25 @@ function bindKanban(board, getOrders, reload) {
       setStatus(b.dataset.cancel, 'cancelado');
     }
   });
-  $$('[data-detail]', board).forEach((b) => b.onclick = () => orderDetailModal(find(b.dataset.detail)));
+  const manualPixAction = async (id, action) => {
+    const order = find(id);
+    if (action === 'confirm' && !(await confirmDialog('Confirmar recebimento do Pix?',
+      'Confira no banco do restaurante se o valor do pedido ' + (order ? order.code : '') + ' caiu. Só confirme depois de ver o dinheiro na conta.', 'Confirmar recebimento'))) return;
+    let reason = '';
+    if (action === 'reject') {
+      reason = prompt('Motivo da recusa do Pix (opcional):') || '';
+      if (!(await confirmDialog('Recusar este Pix?', 'O cliente verá que o Pix não foi confirmado e poderá gerar outro ou trocar a forma de pagamento.', 'Recusar Pix'))) return;
+    }
+    try {
+      await api('/api/orders/' + encodeURIComponent(id) + '/manual-pix/' + action,
+        { method: 'POST', body: { reason: reason } });
+      toast(action === 'confirm' ? 'Pix confirmado. Pedido marcado como pago.' : 'Pix recusado.');
+      await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+  $$('[data-pix-confirm]', board).forEach((b) => b.onclick = () => manualPixAction(b.dataset.pixConfirm, 'confirm'));
+  $$('[data-pix-reject]', board).forEach((b) => b.onclick = () => manualPixAction(b.dataset.pixReject, 'reject'));
+  $$('[data-detail]', board).forEach((b) => b.onclick = () => orderDetailModal(find(b.dataset.detail), reload));
   $$('[data-msg]', board).forEach((b) => b.onclick = () => orderMessageModal(find(b.dataset.msg)));
   $$('.kcard', board).forEach((card) => {
     card.addEventListener('dragstart', (e) => {
@@ -1229,7 +1251,7 @@ function bindKanban(board, getOrders, reload) {
     });
   });
 }
-function orderDetailModal(o) {
+function orderDetailModal(o, reload) {
   if (!o) return;
   const c = orderCustomer(o);
   const items = orderItems(o);
@@ -1254,10 +1276,40 @@ function orderDetailModal(o) {
       '<div class="row grand"><span>Total</span><span>' + money(orderTotal(o)) + '</span></div></div>' +
     (o.address ? '<p class="muted note-line">' + icon('pin','ico-inline') + ' ' + esc(typeof o.address === 'string' ? o.address : JSON.stringify(o.address)) + '</p>' : '') +
     (o.notes || o.observation ? '<p class="note-line">' + icon('note','ico-inline') + ' ' + esc(o.notes || o.observation) + '</p>' : '') +
+    (o.manualPix ? '<div class="alert alert-info" style="margin-top:1rem"><strong>Pix manual</strong><br>' +
+      'Recebedor: ' + esc(o.manualPix.receiverName || '') + ' · Chave: ' + esc(o.manualPix.keyMasked || '') +
+      (o.manualPix.bank ? ' · Banco: ' + esc(o.manualPix.bank) : '') + '<br>Txid: <code>' + esc(o.manualPix.txid || '') + '</code>' +
+      (o.manualPix.claimedAt ? '<br>Cliente clicou “Já paguei” em ' + esc(fmtDateTime(o.manualPix.claimedAt)) + '.' : '') +
+      (o.manualPix.confirmedByName ? '<br>Confirmado por ' + esc(o.manualPix.confirmedByName) + ' em ' + esc(fmtDateTime(o.manualPix.confirmedAt)) + '.' : '') +
+      (o.manualPix.rejectedByName ? '<br>Recusado por ' + esc(o.manualPix.rejectedByName) + (o.manualPix.rejectionReason ? ': ' + esc(o.manualPix.rejectionReason) : '') : '') +
+      '</div>' : '') +
     '<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.2rem">' +
+    (['pendente_pix', 'aguardando_confirmacao_pix'].includes(o.paymentStatus)
+      ? '<button class="btn btn-gold" id="detail-pix-confirm">Confirmar recebimento do Pix</button>' +
+        '<button class="btn btn-danger" id="detail-pix-reject">Recusar Pix</button>' : '') +
     '<button class="btn btn-gold" id="detail-msg">' + icon('message') + 'Mensagem pronta</button>' +
     '<button class="btn btn-ghost" data-close-modal>Fechar</button></div>', true);
   $('#detail-msg').onclick = () => orderMessageModal(o);
+  const pixAction = async (action) => {
+    if (action === 'confirm' && !(await confirmDialog('Confirmar recebimento do Pix?',
+      'Confira no banco do restaurante se o valor caiu. Só confirme depois de ver o dinheiro na conta.', 'Confirmar recebimento'))) return;
+    let reason = '';
+    if (action === 'reject') {
+      reason = prompt('Motivo da recusa do Pix (opcional):') || '';
+      if (!(await confirmDialog('Recusar este Pix?', 'O cliente poderá gerar outro Pix ou trocar a forma de pagamento.', 'Recusar Pix'))) return;
+    }
+    try {
+      await api('/api/orders/' + encodeURIComponent(o.id) + '/manual-pix/' + action,
+        { method: 'POST', body: { reason: reason } });
+      toast(action === 'confirm' ? 'Pix confirmado. Pedido marcado como pago.' : 'Pix recusado.');
+      closeModal();
+      if (reload) await reload();
+    } catch (e) { toast(e.message, true); }
+  };
+  const confirmBtn = $('#detail-pix-confirm');
+  if (confirmBtn) confirmBtn.onclick = () => pixAction('confirm');
+  const rejectBtn = $('#detail-pix-reject');
+  if (rejectBtn) rejectBtn.onclick = () => pixAction('reject');
 }
 function orderMessageModal(o) {
   if (!o) return;
@@ -1661,14 +1713,14 @@ async function tabFinance(box) {
   try { fin = await api('/api/finance') || {}; }
   catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
   const entries = asArray(fin, ['entries', 'items', 'transactions', 'data']);
-  const byMethod = fin.byPaymentMethod || fin.byMethod || fin.paymentMethods || {};
+  const byMethod = fin.revenueByMethod || fin.byPaymentMethod || fin.byMethod || fin.paymentMethods || {};
   const income = num(pick(fin, ['income', 'revenue', 'totalIncome', 'entradas'], entries.filter((x) => x.type !== 'expense' && x.type !== 'despesa').reduce((s, x) => s + num(x.amount), 0)));
   const expense = num(pick(fin, ['expense', 'expenses', 'totalExpense', 'saidas'], entries.filter((x) => x.type === 'expense' || x.type === 'despesa').reduce((s, x) => s + num(x.amount), 0)));
   const methodRows = Array.isArray(byMethod)
     ? byMethod.map((m) => [pick(m, ['method', 'name', 'label'], 'Outro'), num(pick(m, ['total', 'amount', 'value'], 0))])
     : Object.entries(byMethod).map(([k, v]) => [k, num(typeof v === 'object' ? pick(v, ['total', 'amount'], 0) : v)]);
   const methodLabel = (m) => ({ pix: 'Pix', card: 'Cartão', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito',
-    cash: 'Dinheiro', dinheiro: 'Dinheiro', online: 'Online (InfinitePay)', other: 'Outro' })[String(m).toLowerCase()] || m;
+    cash: 'Dinheiro', dinheiro: 'Dinheiro', online: 'Online (InfinitePay)', pix_manual: 'Pix manual', outro: 'Outro', other: 'Outro' })[String(m).toLowerCase()] || m;
   box.innerHTML = pageHead('Financeiro', 'Receitas, contas e fechamento do período.',
       '<a class="btn btn-ghost" href="/api/finance/export.csv" download>' + icon('download') + 'Exportar CSV</a>' +
       '<button class="btn btn-gold" id="new-entry">+ Lançamento</button>') +
@@ -2079,6 +2131,7 @@ async function tabSettings(box) {
   const waCfg = entCfg.whatsappAgent || {};
   const domainCfg = entCfg.customDomain || {};
   const seoCfg = entCfg.seo || {};
+  const manualPixCfg = settingsObj.manualPix || {};
   const statusOptions = (current) => [['pendente', 'Pendente'], ['pendente_conexao', 'Pendente de conexão'],
     ['em_implantacao', 'Em implantação'], ['conectado', 'Conectado'], ['ativo', 'Ativo'], ['pausado', 'Pausado']]
     .map(([v, l]) => '<option value="' + v + '"' + (current === v ? ' selected' : '') + '>' + l + '</option>').join('');
@@ -2115,10 +2168,25 @@ async function tabSettings(box) {
       '</div>' +
       field('Tempo estimado (minutos)', '<input name="estimatedMinutes" type="number" min="1" max="240" value="' + esc(num(cfg.estimatedMinutes, 35)) + '">') +
     '</section>' +
-    '<section class="card" style="margin-top:1.1rem"><h3>Pagamento online</h3>' +
-      '<p class="muted" style="margin:.5rem 0 1rem">Incluído no Empresarial e no Enterprise: ao finalizar, o cliente escolhe pagar online com Pix/cartão ou pagar no balcão.</p>' +
-      field('Handle InfinitePay', '<input name="infinitepayHandle" maxlength="60" value="' + esc(settingsObj.infinitepayHandle || pick(s, ['infinitepayHandle', 'infinitePayHandle', 'paymentHandle'], '')) + '" placeholder="$seurestaurante">',
-        'É para essa conta que o Pix/cartão dos clientes é direcionado. Sem handle próprio, usa a conta da plataforma.') +
+    '<section class="card" style="margin-top:1.1rem"><h3>Pagamento</h3>' +
+      '<p class="muted" style="margin:.5rem 0 1rem">Incluído no Empresarial e no Enterprise. Ao finalizar, o cliente escolhe checkout automático, Pix manual ou balcão, conforme o que você configurar aqui.</p>' +
+      '<h4>Checkout automático InfinitePay</h4>' +
+      field('Handle InfinitePay do restaurante', '<input name="infinitepayHandle" maxlength="60" value="' + esc(settingsObj.infinitepayHandle || pick(s, ['infinitepayHandle', 'infinitePayHandle', 'paymentHandle'], '')) + '" placeholder="$seurestaurante">',
+        'É para essa conta que o Pix/cartão dos clientes é direcionado. Sem handle próprio, o checkout automático fica indisponível para restaurante real.') +
+      '<h4 style="margin-top:1.2rem">Pix manual de qualquer banco</h4>' +
+      '<p class="muted small" style="margin:.4rem 0 .8rem">O cliente paga pela sua chave, com QR Code e copia e cola no valor exato. Você confere no seu banco e confirma ou recusa no Kanban — o sistema não marca pago sozinho.</p>' +
+      '<label class="check"><input type="checkbox" name="manualPixEnabled" ' + (manualPixCfg.enabled ? 'checked' : '') + '><span>Ativar Pix manual</span></label>' +
+      '<div class="form-row" style="margin-top:.8rem">' +
+        field('Tipo da chave Pix', '<select name="manualPixKeyType">' +
+          [['', 'Detectar automaticamente'], ['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['email', 'E-mail'], ['telefone', 'Telefone'], ['aleatoria', 'Aleatória']]
+            .map(([v, l]) => '<option value="' + v + '"' + ((manualPixCfg.keyType || '') === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>') +
+        field('Chave Pix', '<input name="manualPixKey" maxlength="90" value="' + esc(manualPixCfg.key || '') + '" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória">',
+          'Confira a chave antes de salvar: é para ela que o cliente vai pagar.') +
+      '</div><div class="form-row">' +
+        field('Nome do recebedor', '<input name="manualPixReceiver" maxlength="80" value="' + esc(manualPixCfg.receiverName || '') + '" placeholder="Nome que aparece no Pix">') +
+        field('Cidade', '<input name="manualPixCity" maxlength="60" value="' + esc(manualPixCfg.city || '') + '" placeholder="Manaus">') +
+      '</div>' +
+      field('Banco (opcional)', '<input name="manualPixBank" maxlength="60" value="' + esc(manualPixCfg.bank || '') + '" placeholder="Ex.: Nubank, Bradesco, Caixa…">') +
     '</section>' +
     '<section class="card" style="margin-top:1.1rem"><h3>Enterprise: agente no WhatsApp, domínio e SEO ' +
       (isEnterprise() ? '' : '<span class="badge">Enterprise</span>') + '</h3>' +
@@ -2186,6 +2254,14 @@ async function tabSettings(box) {
     if (form.coverFile.dataset.value) payload.cover = form.coverFile.dataset.value;
     payload.demoMode = fd.get('demoMode') === 'on';
     payload.infinitepayHandle = String(fd.get('infinitepayHandle') || '').trim();
+    payload.manualPix = {
+      enabled: fd.get('manualPixEnabled') === 'on',
+      keyType: String(fd.get('manualPixKeyType') || ''),
+      key: String(fd.get('manualPixKey') || '').trim(),
+      receiverName: String(fd.get('manualPixReceiver') || '').trim(),
+      city: String(fd.get('manualPixCity') || '').trim(),
+      bank: String(fd.get('manualPixBank') || '').trim()
+    };
     if (isEnterprise()) {
       payload.siteEnabled = fd.get('siteEnabled') === 'true';
       payload.enterprise = {
@@ -2258,6 +2334,7 @@ function publicDataNormalize(data) {
     promotions: asArray(d, ['promotions', 'coupons']),
     config: d.config || d.orderConfig || restaurant.orderConfig || restaurant,
     features: d.features || restaurant.features || {},
+    paymentOptions: d.paymentOptions || restaurant.paymentOptions || {},
     plan: pick(d, ['plan', 'planId'], pick(restaurant, ['plan', 'planId'], 'empresarial')),
     table: d.table || null
   };
@@ -2474,7 +2551,10 @@ async function viewPublicMenu(slug) {
     let type = mesa && cfg.acceptTable !== false ? 'mesa' : types[0][0];
     let tableInput = mesa || mesaParam || '';
     let coupon = null;
-    let paymentMethod = publicHasFeature(pub, 'onlinePayment') ? 'online' : 'balcao';
+    const payOpts = pub.paymentOptions || r.paymentOptions || {};
+    const canOnline = payOpts.onlineAutomatic !== undefined ? payOpts.onlineAutomatic : publicHasFeature(pub, 'onlinePayment');
+    const canManualPix = payOpts.manualPix !== undefined ? payOpts.manualPix : publicHasFeature(pub, 'manualPix');
+    let paymentMethod = canOnline ? 'online' : canManualPix ? 'pix_manual' : 'balcao';
     const m = openModal(modalHead('Seu pedido', name) +
       '<div id="checkout-error"></div>' +
       '<div id="cart-lines"></div>' +
@@ -2492,13 +2572,21 @@ async function viewPublicMenu(slug) {
       '<p id="coupon-msg" class="small" style="margin-top:.4rem"></p>' +
       field('Observação do pedido', '<input name="notes" maxlength="240" placeholder="Algum recado para a cozinha?">') +
       '<fieldset class="payment-choice"><legend>Como você quer pagar?</legend>' +
-        (publicHasFeature(pub, 'onlinePayment')
-          ? '<label class="payment-option"><input type="radio" name="paymentMethod" value="online" checked>' +
+        (canOnline
+          ? '<label class="payment-option"><input type="radio" name="paymentMethod" value="online"' + (paymentMethod === 'online' ? ' checked' : '') + '>' +
             '<span><strong>' + icon('pix','ico-inline') + ' Pagar online</strong>' +
-            '<small>Pix ou cartão no checkout seguro. O pedido só marca pago após a confirmação.</small></span></label>'
+            '<small>Pix ou cartão no checkout seguro da InfinitePay. Confirmação automática após o pagamento.</small></span></label>'
+          : '<div class="payment-option payment-option-disabled" aria-disabled="true">' +
+            '<span><strong>' + icon('pix','ico-inline') + ' Pagar online indisponível</strong>' +
+            '<small>' + esc(payOpts.onlineAutomaticReason || 'O restaurante ainda não configurou o checkout automático.') + '</small></span></div>') +
+        (canManualPix
+          ? '<label class="payment-option"><input type="radio" name="paymentMethod" value="pix_manual"' + (paymentMethod === 'pix_manual' ? ' checked' : '') + '>' +
+            '<span><strong>' + icon('qr','ico-inline') + ' Pagar com Pix manual</strong>' +
+            '<small>QR Code e Pix copia e cola de qualquer banco' + (payOpts.manualPixBank ? ' (' + esc(payOpts.manualPixBank) + ')' : '') +
+            '. Depois de pagar, clique em “Já paguei” e o restaurante confirma o recebimento.</small></span></label>'
           : '') +
         '<label class="payment-option"><input type="radio" name="paymentMethod" value="balcao"' +
-          (publicHasFeature(pub, 'onlinePayment') ? '' : ' checked') + '>' +
+          (paymentMethod === 'balcao' ? ' checked' : '') + '>' +
           '<span><strong>' + icon('wallet','ico-inline') + ' Pagar no balcão</strong>' +
           '<small>Envia o pedido agora e você paga no restaurante.</small></span></label>' +
       '</fieldset>' +
@@ -2557,8 +2645,10 @@ async function viewPublicMenu(slug) {
       const help = $('#payment-help', m);
       const btn = $('#send-order', m);
       if (help) help.textContent = paymentMethod === 'online'
-        ? 'Ao finalizar, abrimos o checkout para pagar com Pix ou cartão. Se não concluir, o pedido fica aguardando pagamento e você pode tentar de novo ou trocar para o balcão.'
-        : 'Ao finalizar, seu pedido vai direto para a cozinha e você paga no balcão.';
+        ? 'Ao finalizar, abrimos o checkout para pagar com Pix ou cartão. Se não concluir, o pedido fica aguardando pagamento e você pode tentar de novo ou trocar a forma de pagamento.'
+        : paymentMethod === 'pix_manual'
+          ? 'Ao finalizar, mostramos o QR Code e o Pix copia e cola. Pague no app do seu banco, clique em “Já paguei” e aguarde o restaurante confirmar.'
+          : 'Ao finalizar, seu pedido vai direto para a cozinha e você paga no balcão.';
       if (btn) btn.textContent = 'Finalizar pedido · ' + money(totals().total);
     };
     $$('input[name="paymentMethod"]', m).forEach((radio) => radio.onchange = () => {
@@ -2617,7 +2707,7 @@ async function viewPublicMenu(slug) {
         payload.mesa = tableValue;
       }
       const btn = $('#send-order', m);
-      setBusy(btn, true, paymentMethod === 'online' ? 'Finalizando e abrindo checkout…' : 'Finalizando pedido…');
+      setBusy(btn, true, paymentMethod === 'online' ? 'Finalizando e abrindo checkout…' : paymentMethod === 'pix_manual' ? 'Gerando seu Pix…' : 'Finalizando pedido…');
       try {
         const data = await api('/api/public/' + encodeURIComponent(slug) + '/orders', { method: 'POST', body: payload });
         const order = (data && (data.order || data)) || {};
@@ -2640,7 +2730,7 @@ async function viewPublicMenu(slug) {
           }
         }
         closeModal();
-        toast('Pedido enviado! Pague no balcão.');
+        toast(paymentMethod === 'pix_manual' ? 'Pedido criado. Pague o Pix e clique em “Já paguei”.' : 'Pedido enviado! Pague no balcão.');
         viewTracking(slug, code, token, pub);
       } catch (err) {
         showError($('#checkout-error', m), err);
@@ -2727,7 +2817,17 @@ function viewTracking(slug, code, token, pub) {
       const idx = steps.indexOf(status);
       const paid = order.paid === true || ['paid', 'pago'].includes(String(order.paymentStatus || '').toLowerCase());
       const awaitingOnline = !paid && order.paymentMethod === 'online' && status !== 'cancelado';
-      const canPay = publicHasFeature(pub, 'onlinePayment') && !paid && status !== 'cancelado';
+      const restNow = (data && data.restaurant) || pub.restaurant || {};
+      const payOpts = restNow.paymentOptions || pub.paymentOptions || {};
+      const canPay = (payOpts.onlineAutomatic !== undefined ? payOpts.onlineAutomatic
+        : publicHasFeature(pub, 'onlinePayment')) && !paid && status !== 'cancelado';
+      const canManualPix = (payOpts.manualPix !== undefined ? payOpts.manualPix
+        : publicHasFeature(pub, 'manualPix')) && !paid && status !== 'cancelado';
+      const manual = order.manualPix || null;
+      const manualPending = !paid && order.paymentMethod === 'pix_manual'
+        && ['pendente_pix', 'aguardando_confirmacao_pix'].includes(order.paymentStatus);
+      const manualProblem = !paid && order.paymentMethod === 'pix_manual'
+        && ['recusado_pix', 'expirado_pix'].includes(order.paymentStatus);
       body.innerHTML =
         (status === 'cancelado'
           ? '<div class="alert alert-error">Este pedido foi cancelado. Se precisar, fale com o restaurante.</div>'
@@ -2747,12 +2847,46 @@ function viewTracking(slug, code, token, pub) {
           esc(order.paymentLabel || (paid ? 'Pago online' : awaitingOnline ? 'Aguardando pagamento online' : 'Pagar no balcão')) +
           '</span></p>' +
         (awaitingOnline ? '<div class="alert alert-info" role="status" style="margin-top:1rem">Seu pedido está aguardando o pagamento online. ' +
-          'Você pode tentar de novo ou trocar para pagar no balcão, sem perder o pedido.</div>' : '') +
+          'Você pode tentar de novo ou trocar a forma de pagamento, sem perder o pedido.</div>' : '') +
+        (manualPending && manual ? '<section class="manual-pix-box" aria-label="Pagamento Pix manual">' +
+          '<h3>Pague com Pix</h3>' +
+          '<p class="muted">Valor exato: <strong>' + money(orderTotal(order)) + '</strong> · Recebedor: ' +
+            esc(manual.receiverName || '') + (manual.bank ? ' · ' + esc(manual.bank) : '') + '</p>' +
+          (manual.qrSvg && String(manual.qrSvg).startsWith('<svg')
+            ? '<div class="qr-box manual-pix-qr">' + manual.qrSvg + '</div>' : '') +
+          '<label class="field"><span>Pix copia e cola</span>' +
+          '<textarea id="manual-pix-code" readonly rows="3">' + esc(manual.brCode || '') + '</textarea></label>' +
+          '<button class="btn btn-ghost btn-block" id="copy-manual-pix">Copiar código Pix</button>' +
+          '<p class="muted small" style="margin-top:.7rem">Chave: ' + esc(manual.keyMasked || '') +
+            ' · Txid: <code>' + esc(manual.txid || '') + '</code>' +
+            (manual.expiresAt ? ' · Válido até ' + esc(fmtDateTime(manual.expiresAt)) : '') + '</p>' +
+          (order.paymentStatus === 'aguardando_confirmacao_pix'
+            ? '<div class="alert alert-info" role="status">Você avisou que pagou. Aguarde o restaurante confirmar o recebimento — o pedido só marca pago depois dessa confirmação.</div>'
+            : '<p class="muted small">Depois de pagar no app do seu banco, clique em “Já paguei”.</p>') +
+          '</section>' : '') +
+        (manualProblem ? '<div class="alert alert-error" role="alert" style="margin-top:1rem">' +
+          (order.paymentStatus === 'expirado_pix'
+            ? 'Esse Pix expirou. Gere um novo Pix ou troque a forma de pagamento.'
+            : 'O restaurante não confirmou esse Pix' + (manual && manual.rejectionReason ? ': ' + esc(manual.rejectionReason) : '') +
+              '. Gere um novo Pix, fale com a equipe ou troque a forma de pagamento.') + '</div>' : '') +
         '<div style="display:grid;gap:.6rem;margin-top:1rem">' +
-          (canPay ? '<button class="btn btn-brand btn-block" id="pay-order">' + icon('pix') +
+          (manualPending && order.paymentStatus === 'pendente_pix'
+            ? '<button class="btn btn-brand btn-block" id="manual-pix-claim">' + icon('check') + 'Já paguei</button>' : '') +
+          (manualPending && restNow.whatsapp
+            ? '<a class="btn btn-ghost btn-block" target="_blank" rel="noopener" href="' +
+              esc(waLink(restNow.whatsapp, 'Olá! Paguei o Pix do pedido ' + code + ' (' + money(orderTotal(order)) + '). Vou enviar o comprovante por aqui.')) +
+              '">' + icon('message') + 'Enviar comprovante pelo WhatsApp</a>' : '') +
+          (canPay && order.paymentMethod !== 'pix_manual' ? '<button class="btn btn-brand btn-block" id="pay-order">' + icon('pix') +
             (awaitingOnline ? 'Tentar pagar online de novo' : 'Pagar online com Pix ou cartão') + '</button>' : '') +
-          (awaitingOnline ? '<button class="btn btn-ghost btn-block" id="pay-counter">' + icon('wallet') +
-            'Trocar para pagar no balcão</button>' : '') +
+          (canPay && (manualPending || manualProblem)
+            ? '<button class="btn btn-ghost btn-block" id="pay-order">' + icon('pix') + 'Trocar para pagar online</button>' : '') +
+          (canManualPix && order.paymentMethod !== 'pix_manual'
+            ? '<button class="btn btn-ghost btn-block" id="pay-manual-pix">' + icon('qr') + 'Pagar com Pix manual</button>' : '') +
+          (manualProblem && canManualPix
+            ? '<button class="btn btn-brand btn-block" id="pay-manual-pix">' + icon('qr') + 'Gerar novo Pix manual</button>' : '') +
+          ((awaitingOnline || manualPending || manualProblem)
+            ? '<button class="btn btn-ghost btn-block" id="pay-counter">' + icon('wallet') +
+              'Trocar para pagar no balcão</button>' : '') +
           '<button class="btn btn-ghost btn-block" id="copy-track">Copiar link de acompanhamento</button>' +
           '<button class="btn btn-ghost btn-block" data-close-modal>Voltar ao cardápio</button>' +
         '</div>';
@@ -2778,6 +2912,30 @@ function viewTracking(slug, code, token, pub) {
           toast('Pronto: você paga no balcão.');
           load();
         } catch (e) { toast(e.message, true); setBusy(counterBtn, false); }
+      };
+      const copyPixBtn = $('#copy-manual-pix', body);
+      if (copyPixBtn) copyPixBtn.onclick = () => copyText(manual ? manual.brCode : '', 'Código Pix copiado!');
+      const claimBtn = $('#manual-pix-claim', body);
+      if (claimBtn) claimBtn.onclick = async () => {
+        setBusy(claimBtn, true, 'Avisando o restaurante…');
+        try {
+          await api('/api/public/' + encodeURIComponent(slug) + '/orders/' +
+            encodeURIComponent(code) + '/pix-manual-claim',
+            { method: 'POST', body: { token: token } });
+          toast('Aviso enviado. Aguarde o restaurante confirmar o Pix.');
+          load();
+        } catch (e) { toast(e.message, true); setBusy(claimBtn, false); }
+      };
+      const manualBtn = $('#pay-manual-pix', body);
+      if (manualBtn) manualBtn.onclick = async () => {
+        setBusy(manualBtn, true, 'Gerando Pix…');
+        try {
+          await api('/api/public/' + encodeURIComponent(slug) + '/orders/' +
+            encodeURIComponent(code) + '/payment-method',
+            { method: 'POST', body: { token: token, paymentMethod: 'pix_manual' } });
+          toast('Pix gerado. Pague e clique em “Já paguei”.');
+          load();
+        } catch (e) { toast(e.message, true); setBusy(manualBtn, false); }
       };
       $('#copy-track', body).onclick = () => copyText(
         location.origin + '/cardapio/' + slug + '?pedido=' + encodeURIComponent(code) +
