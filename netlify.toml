@@ -1,0 +1,35 @@
+# Arante Softwares — Cardápios Inteligentes (Netlify)
+# Frontend estático em public/ + API em Functions (lib/app.js).
+# Variáveis no painel da Netlify (nunca no código):
+#   DATABASE_URL          (obrigatória em produção, Neon Postgres)
+#   INFINITEPAY_HANDLE    (handle da plataforma; padrão: arantedev)
+#   PUBLIC_URL            (ex.: https://arante-cardapios.netlify.app)
+#   NODE_ENV=production, COOKIE_SECURE=1, TZ_NAME=America/Boa_Vista
+[build]
+  # Copia o frontend para dist/ (se public/ ainda não existir, publica vazio
+  # e a API continua funcionando).
+  command = "mkdir -p dist && (cp -R public/. dist/ 2>/dev/null || true)"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+  external_node_modules = ["pg"]
+  included_files = ["lib/**"]
+
+# API primeiro; site oficial (Enterprise, HTML com SEO) também é da Function;
+# depois o fallback da SPA (/, /entrar, /cardapio/:slug, /pagamento/retorno).
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/site/*"
+  to = "/.netlify/functions/api/site/:splat"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
