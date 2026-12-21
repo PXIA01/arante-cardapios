@@ -84,7 +84,17 @@ textarea{min-height:88px;resize:vertical}
 .form-row{display:grid;gap:0 1rem}
 @media(min-width:640px){.form-row{grid-template-columns:1fr 1fr}.form-row-3{grid-template-columns:repeat(3,1fr)}}
 .check{display:flex;gap:.6rem;align-items:flex-start;margin:.6rem 0;cursor:pointer}
-.check input{width:20px;height:20px;flex:0 0 20px;accent-color:var(--brand);margin-top:.15rem}
+.check input{width:20px;height:20px;flex:0 0 20px;accent-color:#c9a45c;margin-top:.15rem;cursor:pointer}
+.check input:focus-visible{outline:2px solid #e3c47f;outline-offset:2px}
+.check-disabled{opacity:.55;cursor:not-allowed}
+.check-disabled input{cursor:not-allowed}
+.addon-price{color:#e3c47f}
+.btn-paused{background:#3a3a3a;color:#b8b2a6;border-color:#4a4a4a;box-shadow:none}
+.btn-paused[disabled]{opacity:1;cursor:not-allowed;filter:none}
+.paused-banner{display:flex;flex-direction:column;gap:.55rem;align-items:flex-start;margin-top:0}
+.qty-disabled{opacity:.55}
+.qty button[disabled]{cursor:not-allowed}
+input[disabled]{opacity:.55;cursor:not-allowed}
 .card{background:linear-gradient(165deg,var(--surface),var(--bg-2));border:1px solid var(--border-soft);border-radius:var(--radius);padding:1.35rem}
 .card-gold{border-color:var(--border);box-shadow:0 14px 40px rgba(0,0,0,.35)}
 .alert{border-radius:12px;padding:.95rem 1.1rem;margin:1rem 0;border:1px solid}
