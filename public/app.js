@@ -2274,12 +2274,12 @@ function productMedia(p) { return safeUrl(pick(p, ['image', 'photo', 'media', 'v
 
 async function viewPublicMenu(slug) {
   const params = new URLSearchParams(location.search);
-  const mesa = params.get('mesa') || '';
+  const mesaParam = params.get('mesa') || '';
   loading();
   let pub;
   try {
     pub = publicDataNormalize(await api('/api/public/' + encodeURIComponent(slug) +
-      (mesa ? '?mesa=' + encodeURIComponent(mesa) : '')));
+      (mesaParam ? '?mesa=' + encodeURIComponent(mesaParam) : '')));
   } catch (e) {
     app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
       '<div class="status-ico wait">' + icon('cloche','ico-xl') + '</div><h2 style="margin:.6rem 0">Cardápio não encontrado</h2>' +
@@ -2295,6 +2295,9 @@ async function viewPublicMenu(slug) {
   const logo = safeUrl(pick(r, ['logo', 'logoUrl'], ''));
   const cover = safeUrl(pick(r, ['cover', 'coverUrl'], ''));
   const cfg = pub.config || {};
+  const qrTable = pub.table && pub.table.code ? pub.table : null;
+  const mesa = qrTable ? String(qrTable.code) : '';
+  const mesaLabel = qrTable ? String(qrTable.name || qrTable.code) : '';
   const demoMode = r.demoMode === true;
   const accepting = r.acceptingOrders !== false && cfg.acceptOrders !== false;
   const isOpen = accepting;
@@ -2311,7 +2314,7 @@ async function viewPublicMenu(slug) {
   app.innerHTML =
     '<header class="topbar"><a class="brand-mark" href="/cardapio/' + esc(slug) + (mesa ? '?mesa=' + encodeURIComponent(mesa) : '') + '">' +
       brandSeal(logo) +
-      '<span class="brand-name">' + esc(name) + '<small>' + (mesa ? 'Mesa ' + esc(mesa) : 'Cardápio digital') + '</small></span></a>' +
+      '<span class="brand-name">' + esc(name) + '<small>' + (mesaLabel ? esc(mesaLabel) : 'Cardápio digital') + '</small></span></a>' +
       '<nav class="topnav"><a href="/site/' + esc(slug) + '">' + icon('globe','ico-nav') + 'Site do restaurante</a></nav>' +
       '<button class="burger only-mobile" id="menu-burger" aria-label="Abrir menu" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button></header>' +
     '<section class="menu-hero">' +
@@ -2320,7 +2323,7 @@ async function viewPublicMenu(slug) {
         (logo ? '<img class="menu-logo" src="' + esc(logo) + '" alt="Logo de ' + esc(name) + '">' : '') +
         '<h1>' + esc(name) + '</h1>' +
         '<p style="color:var(--cream-2);margin-top:.4rem">' +
-          [r.address, typeof r.hours === 'string' ? r.hours : '', mesa ? 'Você está na mesa ' + mesa : '']
+          [r.address, typeof r.hours === 'string' ? r.hours : '', mesaLabel ? 'Você está na ' + mesaLabel : '']
             .filter(Boolean).map(esc).join(' · ') + '</p>' +
         '<p style="margin-top:.7rem"><span class="badge ' + (isOpen ? 'badge-ok' : 'badge-danger') + '">' +
           (isOpen ? 'Aberto para pedidos' : 'Fechado no momento') + '</span>' +
@@ -2464,11 +2467,12 @@ async function viewPublicMenu(slug) {
 
   function checkoutModal() {
     const types = [];
-    if (cfg.acceptTable !== false) types.push(['mesa', mesa ? 'Na mesa ' + mesa : 'Na mesa']);
+    if (cfg.acceptTable !== false) types.push(['mesa', 'Na mesa']);
     if (cfg.acceptPickup !== false) types.push(['retirada', 'Retirada']);
     if (cfg.acceptDelivery) types.push(['delivery', 'Delivery']);
     if (!types.length) types.push(['retirada', 'Retirada']);
     let type = mesa && cfg.acceptTable !== false ? 'mesa' : types[0][0];
+    let tableInput = mesa || mesaParam || '';
     let coupon = null;
     let paymentMethod = publicHasFeature(pub, 'onlinePayment') ? 'online' : 'balcao';
     const m = openModal(modalHead('Seu pedido', name) +
@@ -2477,7 +2481,6 @@ async function viewPublicMenu(slug) {
       '<div class="seg" id="type-seg" role="tablist" aria-label="Como quer receber" style="margin:1rem 0">' +
         types.map(([id, label]) => '<button type="button" data-type="' + id + '" class="' + (id === type ? 'active' : '') + '">' + esc(label) + '</button>').join('') +
       '</div><form id="checkout-form">' +
-      (type === 'mesa' && !mesa ? field('Número da mesa *', '<input name="table" required maxlength="20" placeholder="Ex.: 07">') : '') +
       '<div id="table-field"></div>' +
       field('Seu nome *', '<input name="customerName" required maxlength="80" autocomplete="name">') +
       field('WhatsApp *', '<input name="customerPhone" required inputmode="tel" maxlength="20" placeholder="(92) 99999-9999" autocomplete="tel">') +
@@ -2540,8 +2543,12 @@ async function viewPublicMenu(slug) {
       if (sendBtn && !sendBtn.disabled) sendBtn.textContent = 'Finalizar pedido · ' + money(t.total);
     };
     const renderTypeFields = () => {
-      $('#table-field', m).innerHTML = type === 'mesa' && !mesa
-        ? field('Número da mesa *', '<input name="table" required maxlength="20" placeholder="Ex.: 07">') : '';
+      const currentTable = $('input[name="table"]', m);
+      if (currentTable) tableInput = currentTable.value;
+      $('#table-field', m).innerHTML = type === 'mesa'
+        ? field('Número da mesa *', '<input name="table" required maxlength="20" placeholder="Ex.: 07 ou MESA-7" value="' + esc(tableInput) + '">') : '';
+      const tableField = $('input[name="table"]', m);
+      if (tableField) tableField.oninput = () => { tableInput = tableField.value; };
       $('#address-field', m).innerHTML = type === 'delivery'
         ? field('Endereço de entrega *', '<input name="address" required maxlength="200" placeholder="Rua, número, bairro e referência">') : '';
       renderTotals();
@@ -2596,8 +2603,6 @@ async function viewPublicMenu(slug) {
       }
       const payload = {
         type: type,
-        table: mesa || String(fd.get('table') || ''),
-        mesa: mesa || String(fd.get('table') || ''),
         customerName: String(fd.get('customerName') || '').trim(),
         customerPhone: String(fd.get('customerPhone') || '').trim(),
         address: String(fd.get('address') || '').trim(),
@@ -2606,6 +2611,11 @@ async function viewPublicMenu(slug) {
         notes: String(fd.get('notes') || '').trim(),
         items: cart.map((i) => ({ productId: i.productId, quantity: i.qty, addons: i.addons, notes: i.notes }))
       };
+      if (type === 'mesa') {
+        const tableValue = String(fd.get('table') || tableInput || '').trim();
+        payload.table = tableValue;
+        payload.mesa = tableValue;
+      }
       const btn = $('#send-order', m);
       setBusy(btn, true, paymentMethod === 'online' ? 'Finalizando e abrindo checkout…' : 'Finalizando pedido…');
       try {
