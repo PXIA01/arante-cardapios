@@ -72,7 +72,7 @@ function makeApp() {
 async function catalog(h, r) {
   await h.call('PATCH', '/api/settings', {
     cookie: r.cookie,
-    body: { orderConfig: { deliveryFeeCents: 700, minOrderCents: 0, enforceHours: false } },
+    body: { infinitepayHandle: 'casateste', orderConfig: { deliveryFeeCents: 700, minOrderCents: 0, enforceHours: false } },
   });
   const cat = (await h.call('POST', '/api/categories', { cookie: r.cookie, body: { name: 'Pratos' } })).body.category;
   const prod = (await h.call('POST', '/api/products', {
