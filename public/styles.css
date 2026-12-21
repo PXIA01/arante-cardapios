@@ -277,3 +277,12 @@ a.active .ico-nav,button:hover .ico-nav,a:hover .ico-nav{color:var(--gold-2)}
 .search-field .ico-search{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:20px;height:20px;color:var(--gold);pointer-events:none}
 .search-field input{padding-left:2.8rem}
 .lock{display:inline-flex;align-items:center;gap:.3rem}
+
+/* ---------- Escolha de pagamento no fechamento ---------- */
+.payment-choice{border:1px solid var(--border);border-radius:16px;padding:1rem;margin:1rem 0;display:grid;gap:.7rem}
+.payment-choice legend{font-weight:800;padding:0 .4rem}
+.payment-option{display:flex;gap:.8rem;align-items:flex-start;border:1px solid var(--border-soft);border-radius:14px;padding:.9rem;cursor:pointer;background:var(--surface)}
+.payment-option:hover{border-color:var(--gold)}
+.payment-option:has(input:checked){border-color:var(--gold);background:linear-gradient(150deg,rgba(201,164,92,.18),rgba(201,164,92,.05))}
+.payment-option input{width:20px;height:20px;margin-top:.15rem;accent-color:#c9a45c;flex:0 0 auto}
+.payment-option small{display:block;color:var(--muted);margin-top:.25rem;line-height:1.45}
