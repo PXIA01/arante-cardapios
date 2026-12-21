@@ -20,7 +20,7 @@ no painel do restaurante.
 | Painel com kanban, dashboard e financeiro | ✅ | ✅ |
 | Promoções/cupons, clientes, equipe com perfis | ✅ | ✅ |
 | Mensagens prontas de WhatsApp (envio manual) | ✅ | ✅ |
-| Pagamento online do pedido Pix/cartão ou no balcão | ✅ | ✅ |
+| Pagamento online Pix/cartão, Pix manual de qualquer banco ou no balcão | ✅ | ✅ |
 | Agente de atendimento no WhatsApp | — | ✅ |
 | Domínio próprio | — | ✅ |
 | Site profissional + SEO no Google | — | ✅ |
@@ -63,10 +63,14 @@ Regras que valem para os dois planos:
   que o navegador manda é ignorado. Estoque e disponibilidade conferidos.
 - Acompanhamento do pedido por código + token, sem cadastro.
 - Ao **finalizar o pedido**, o cliente escolhe **Pagar online** (Pix/cartão
-  no checkout InfinitePay) ou **Pagar no balcão**. Se o pagamento online
-  ficar pendente ou falhar, o pedido continua aguardando pagamento, sem
-  perder itens/dados, e o acompanhamento permite tentar de novo ou trocar
-  para o balcão. Modal pausado só aparece com pedidos desligados ou
+  no checkout InfinitePay, somente com handle próprio do restaurante),
+  **Pagar com Pix manual** (chave de qualquer banco configurada pelo
+  restaurante, QR/copia e cola BR Code com valor exato e txid) ou
+  **Pagar no balcão**. No Pix manual, o cliente clica **Já paguei**, pode
+  enviar o comprovante pelo WhatsApp e o pedido fica aguardando confirmação;
+  só o restaurante, ao conferir o banco e confirmar no Kanban, marca como
+  pago. Se falhar, expirar ou for recusado, o acompanhamento permite gerar
+  novo Pix ou trocar para online/balcão sem perder o pedido. Modal pausado só aparece com pedidos desligados ou
   restaurante fechado com horários enforced — não por demonstração.
 - Enterprise: agente de atendimento no WhatsApp respondendo com dados
   reais e link do cardápio/pedido; conversas e perguntas sem resposta
@@ -140,9 +144,12 @@ test/*.test.js          Testes de contrato com node:test (sem deps novas)
 - **Checkout InfinitePay** sem chave de API: `POST /links` cria o link com
   `order_nsu` próprio, `webhook_url` e `redirect_url`; a confirmação vem
   do `POST /payment_check` com valor exato. O handle da plataforma é
-  `arantedev` (variável `INFINITEPAY_HANDLE`); no pagamento online do
-  pedido, se o restaurante configurar o próprio handle nas configurações,
-  o checkout do pedido usa o handle dele.
+  `arantedev` (variável `INFINITEPAY_HANDLE`) e é usado na ativação/
+  manutenção dos planos. No pedido de comida de restaurante real, o
+  checkout automático só libera com o handle InfinitePay próprio do
+  restaurante configurado em Ajustes > Pagamento; sem ele, a opção fica
+  indisponível com explicação e restam Pix manual/balcão. Só o modo
+  demonstração pode usar o handle da plataforma, identificado como demo.
 - **API principal:** `GET /api/health`, `GET /api/plans`,
   `POST /api/register|login|logout|recover|recovery-codes`,
   `POST /api/checkout`, `GET /api/plan`, `GET /api/payment/status`,
@@ -238,9 +245,11 @@ correções num deploy só e acompanhe o consumo antes de vender em volume.
 
 - **Sem split garantido.** O checkout InfinitePay usado aqui não promete
   divisão automática do valor entre plataforma e restaurante. No pagamento
-  online do pedido, o dinheiro cai na conta do handle configurado (o do
-  restaurante, se ele cadastrar o dele; senão, o da plataforma) — qualquer
-  repasse é combinado e feito fora do sistema.
+  online automático do pedido, o dinheiro cai na conta do handle próprio
+  do restaurante. Sem handle próprio, essa opção não é oferecida a
+  restaurante real. No Pix manual, o dinheiro cai direto na chave/banco do
+  restaurante, mas a confirmação é manual: o sistema não consulta o banco
+  e não marca pago sozinho.
 - **WhatsApp é manual.** O sistema gera a mensagem pronta com prévia e o
   link `wa.me`; quem clica e envia é a pessoa da equipe. Não há envio
   automático nem integração oficial com a API do WhatsApp.
