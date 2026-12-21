@@ -542,7 +542,7 @@ async function viewSales() {
     '<section class="section" id="beneficios"><div class="wrap">' +
       '<p class="eyebrow center">Benefícios</p><h2 class="center" style="margin:.6rem 0 2.2rem">Menos espera, menos erro, mais giro de mesa</h2>' +
       '<div class="grid grid-3">' + benefits.map((b) =>
-        '<article class="card benefit"><div class="ico" aria-hidden="true">' + b[0] + '</div><h3>' + esc(b[1]) +
+        '<article class="card benefit"><div class="ico" aria-hidden="true">' + icon(b[0], 'ico-benefit') + '</div><h3>' + esc(b[1]) +
         '</h3><p class="muted" style="margin-top:.45rem">' + esc(b[2]) + '</p></article>').join('') + '</div>' +
     '</div></section>' +
 
