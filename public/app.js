@@ -2303,36 +2303,45 @@ async function viewPublicMenu(slug) {
     if (!p) return;
     const media = productMedia(p);
     const addons = productAddons(p);
+    const paused = !isOpen;
+    const pausedText = pausedMessage || 'O restaurante está fechado para pedidos agora. Chama a gente no WhatsApp que atendemos você.';
+    const dis = paused ? ' disabled aria-disabled="true"' : '';
     let qty = 1;
     const m = openModal(modalHead(p.name, p.description || '') +
+      (paused ? '<div class="alert alert-error paused-banner" role="alert">' +
+        '<strong>Pedidos online pausados</strong><span>' + esc(pausedText) + '</span>' +
+        (r.whatsapp ? '<a class="btn btn-gold btn-sm" target="_blank" rel="noopener" href="' +
+          esc(waLink(r.whatsapp, 'Olá! Vim pelo cardápio digital e quero fazer um pedido.')) + '">' +
+          icon('message') + 'Pedir pelo WhatsApp</a>' : '') + '</div>' : '') +
       (media ? (isVideoUrl(media)
         ? '<video src="' + esc(media) + '" controls playsinline style="width:100%;border-radius:14px;margin-bottom:1rem;max-height:300px;object-fit:cover"></video>'
         : '<img src="' + esc(media) + '" alt="' + esc(p.name) + '" style="width:100%;border-radius:14px;margin-bottom:1rem;max-height:300px;object-fit:cover">') : '') +
       (addons.length ? '<h4 style="margin-bottom:.5rem">Adicionais</h4>' + addons.map((a, i) => {
         const aName = typeof a === 'string' ? a : a.name;
         const aPrice = addonPrice(a);
-        return '<label class="check"><input type="checkbox" data-addon="' + i + '"><span style="flex:1">' + esc(aName) +
-          '</span><strong style="color:var(--accent)">+ ' + money(aPrice) + '</strong></label>';
+        return '<label class="check' + (paused ? ' check-disabled' : '') + '"><input type="checkbox" data-addon="' + i + '"' + dis + '><span style="flex:1">' + esc(aName) +
+          '</span><strong class="addon-price">+ ' + money(aPrice) + '</strong></label>';
       }).join('') : '') +
       '<label class="field" style="margin-top:1rem"><span>Observação</span>' +
-      '<input id="item-notes" maxlength="200" placeholder="Ex.: sem cebola, ponto da carne…"></label>' +
+      '<input id="item-notes" maxlength="200" placeholder="Ex.: sem cebola, ponto da carne…"' + dis + '></label>' +
       '<div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap">' +
-        '<span class="qty"><button type="button" id="qty-minus" aria-label="Diminuir">−</button>' +
+        '<span class="qty' + (paused ? ' qty-disabled' : '') + '"><button type="button" id="qty-minus" aria-label="Diminuir"' + dis + '>−</button>' +
         '<output id="qty-out" aria-live="polite">1</output>' +
-        '<button type="button" id="qty-plus" aria-label="Aumentar">+</button></span>' +
-        '<button class="btn btn-brand" id="add-cart" style="flex:1" ' + (isOpen ? '' : 'disabled') + '></button></div>' +
-      (isOpen ? '' : '<p class="alert alert-error" style="margin-top:1rem">' + esc(pausedMessage || 'O restaurante está fechado para pedidos agora.') + '</p>'));
+        '<button type="button" id="qty-plus" aria-label="Aumentar"' + dis + '>+</button></span>' +
+        '<button class="btn ' + (paused ? 'btn-paused' : 'btn-brand') + '" id="add-cart" style="flex:1"' + dis + '>' +
+        (paused ? 'Pedidos pausados' : '') + '</button></div>');
     const chosen = () => $$('[data-addon]:checked', m).map((c) => addons[Number(c.dataset.addon)]);
     const unit = () => productPrice(p) + chosen().reduce((s, a) => s + addonPrice(a), 0);
     const refresh = () => {
       $('#qty-out', m).textContent = qty;
-      $('#add-cart', m).innerHTML = icon('cart') + 'Adicionar · ' + money(unit() * qty);
+      if (!paused) $('#add-cart', m).innerHTML = icon('cart') + 'Adicionar · ' + money(unit() * qty);
     };
-    $('#qty-minus', m).onclick = () => { qty = Math.max(1, qty - 1); refresh(); };
-    $('#qty-plus', m).onclick = () => { qty = Math.min(50, qty + 1); refresh(); };
+    $('#qty-minus', m).onclick = () => { if (paused) return; qty = Math.max(1, qty - 1); refresh(); };
+    $('#qty-plus', m).onclick = () => { if (paused) return; qty = Math.min(50, qty + 1); refresh(); };
     $$('[data-addon]', m).forEach((c) => c.onchange = refresh);
     refresh();
     $('#add-cart', m).onclick = () => {
+      if (paused) return;
       cart.push({
         productId: p.id, name: p.name, qty: qty, unit: unit(),
         addons: chosen().map((a) => ({ id: a.id || undefined, name: typeof a === 'string' ? a : a.name, price: addonPrice(a) })),
