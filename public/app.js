@@ -30,6 +30,46 @@ function money(v) {
   return n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 function num(v, d) { const n = Number(v); return Number.isFinite(n) ? n : (d || 0); }
+/* A API trabalha em centavos (priceCents, totalCents...); a tela em reais.
+   Estes helpers são a ponte — sem eles o preço do seed virava R$ 0,00. */
+function cents(v) { return v === undefined || v === null || v === '' ? null : num(v) / 100; }
+function moneyCents(v) { return money(cents(v) || 0); }
+function productBasePrice(p) {
+  if (!p) return 0;
+  const c = cents(p.priceCents); if (c !== null) return c;
+  return num(p.price);
+}
+function productPromoPrice(p) {
+  if (!p) return 0;
+  const c = cents(p.promoPriceCents); if (c !== null) return c;
+  return num(p.promoPrice);
+}
+function productPrice(p) {
+  const promo = productPromoPrice(p); const base = productBasePrice(p);
+  return promo > 0 && promo < base ? promo : base;
+}
+function addonPrice(a) {
+  if (!a || typeof a === 'string') return 0;
+  const c = cents(a.priceCents); if (c !== null) return c;
+  return num(a.price);
+}
+function productAddons(p) {
+  if (!p) return [];
+  const flat = [];
+  (Array.isArray(p.optionGroups) ? p.optionGroups : []).forEach((g) => {
+    (Array.isArray(g.options) ? g.options : []).forEach((o) => {
+      if (o && o.active !== false) flat.push(Object.assign({}, o, { groupName: g.name || '' }));
+    });
+  });
+  if (flat.length) return flat;
+  return asArray(p, ['addons', 'extras', 'options']);
+}
+/* Estoque null/ausente = ilimitado (seed nasce assim); só 0 é esgotado. */
+function productAvailable(p) {
+  if (!p || p.available === false || p.active === false) return false;
+  if (p.stock === null || p.stock === undefined || p.stock === '') return true;
+  return num(p.stock) > 0;
+}
 function fmtDate(v) {
   if (!v) return '—';
   const d = new Date(v);
@@ -288,9 +328,12 @@ function normalizePlans(data) {
     return {
       id: p.id || p.slug || p.plan || fb.id,
       name: p.name || fb.name || p.id,
-      activation: num(pick(p, ['activation', 'activationPrice', 'setup', 'price']), fb.activation),
-      monthly: num(pick(p, ['monthly', 'monthlyPrice', 'maintenance', 'recurring']), fb.monthly),
-      features: Array.isArray(p.features) && p.features.length ? p.features : (fb.features || [])
+      activation: cents(p.activationCents) !== null ? cents(p.activationCents)
+        : num(pick(p, ['activation', 'activationPrice', 'setup', 'price']), fb.activation),
+      monthly: cents(p.maintenanceCents) !== null ? cents(p.maintenanceCents)
+        : num(pick(p, ['monthly', 'monthlyPrice', 'maintenance', 'recurring']), fb.monthly),
+      features: Array.isArray(p.featureList) && p.featureList.length ? p.featureList
+        : Array.isArray(p.features) && p.features.length ? p.features : (fb.features || [])
     };
   }).filter((p) => p.id === 'empresarial' || p.id === 'enterprise');
 }
@@ -302,23 +345,43 @@ function meRestaurant() {
   const me = session.me || {};
   return me.restaurant || me.tenant || me;
 }
-function currentPlanId() {
+/* /api/plan devolve { subscription, plan: {...}, plans, history } — o id
+   do plano mora em subscription.planId / plan.id (string), nunca em
+   plan.plan (objeto). Ler o objeto como id quebrava a aba Planos. */
+function subscriptionData() {
   const p = session.plan || {};
-  const me = session.me || {};
-  return pick(p, ['plan', 'planId', 'id'], null) ||
-    pick(me, ['plan', 'planId'], null) ||
-    pick(meRestaurant(), ['plan', 'planId'], 'empresarial');
+  if (p.subscription && typeof p.subscription === 'object') return p.subscription;
+  const rest = meRestaurant();
+  if (rest.subscription && typeof rest.subscription === 'object') return rest.subscription;
+  return p;
+}
+function planStatus() {
+  const sub = subscriptionData();
+  return String(sub.status || '').toLowerCase();
+}
+function currentPlanId() {
+  const sub = subscriptionData();
+  const p = session.plan || {};
+  const candidates = [sub.planId, sub.plan, p.plan && p.plan.id, p.planId,
+    session.me && session.me.planId, meRestaurant().planId];
+  for (const c of candidates) {
+    if (typeof c === 'string' && (c === 'empresarial' || c === 'enterprise')) return c;
+  }
+  return 'empresarial';
 }
 function planFeatures() {
+  const sub = subscriptionData();
   const p = session.plan || {};
-  const me = session.me || {};
-  return p.features || me.features || meRestaurant().features || {};
+  return sub.features || (p.plan && p.plan.features) ||
+    (session.me && session.me.features) || meRestaurant().features || {};
 }
 function hasFeature(name) {
   const f = planFeatures();
   if (Array.isArray(f)) return f.includes(name);
   if (f && typeof f === 'object' && name in f) return !!f[name];
-  const enterprise = currentPlanId() === 'enterprise';
+  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', site: 'siteOficial' };
+  if (aliases[name] && aliases[name] in f) return !!f[aliases[name]];
+  const enterprise = currentPlanId() === 'enterprise' && planStatus() === 'active';
   const enterpriseOnly = ['onlinePayment', 'online_payment', 'payment', 'site', 'website', 'agent', 'aiAgent'];
   return enterpriseOnly.includes(name) ? enterprise : true;
 }
@@ -786,7 +849,16 @@ function statusLabel(s) {
   return found ? found[1] : String(s || '');
 }
 function orderItems(order) { return asArray(order, ['items', 'orderItems', 'products']); }
-function orderTotal(order) { return num(pick(order, ['total', 'amount', 'grandTotal'], 0)); }
+function orderTotal(order) {
+  const c = cents(order && order.totalCents); if (c !== null) return c;
+  return num(pick(order, ['total', 'amount', 'grandTotal'], 0));
+}
+function orderItemTotal(i) {
+  const c = cents(i && i.lineTotalCents); if (c !== null) return c;
+  const unit = cents(i && i.unitPriceCents);
+  if (unit !== null) return unit * num(pick(i, ['quantity', 'qty'], 1));
+  return num(pick(i, ['total', 'subtotal'], num(pick(i, ['price', 'unitPrice'], 0)) * num(pick(i, ['quantity', 'qty'], 1))));
+}
 function orderWhen(order) { return pick(order, ['createdAt', 'created_at', 'date', 'placedAt'], null); }
 function orderCustomer(order) {
   const c = order.customer || {};
@@ -828,10 +900,10 @@ async function viewPanel() {
       '<span aria-hidden="true">' + t[1] + '</span>' + esc(t[2]) +
       (locked ? '<span class="lock">Enterprise</span>' : '') + '</a>';
   }).join('');
-  const planStatus = String(pick(session.plan || {}, ['status', 'state'], '')).toLowerCase();
-  const pending = ['pending', 'awaiting_payment', 'unpaid', 'inactive'].includes(planStatus) ||
-    (session.plan && session.plan.active === false);
-  const overdue = ['overdue', 'expired', 'maintenance_overdue', 'past_due'].includes(planStatus);
+  const subStatus = planStatus();
+  const maintStatus = String(subscriptionData().maintenanceStatus || '').toLowerCase();
+  const pending = subStatus === 'pending';
+  const overdue = subStatus === 'active' && maintStatus === 'expired';
   app.innerHTML =
     '<header class="topbar">' +
       '<button class="burger" id="panel-burger" aria-label="Abrir menu do painel" aria-haspopup="true"><span></span></button>' +
@@ -1105,12 +1177,12 @@ function orderDetailModal(o) {
         (addons.length ? '<br><span class="muted small">+ ' + addons.map((a) => esc(typeof a === 'string' ? a : a.name)).join(', ') + '</span>' : '') +
         (i.notes || i.observation ? '<br><span class="small" style="color:var(--warn)">📝 ' + esc(i.notes || i.observation) + '</span>' : '') +
         '</td><td>' + num(pick(i, ['quantity', 'qty'], 1)) + '</td><td>' +
-        money(num(pick(i, ['total', 'subtotal'], num(pick(i, ['price', 'unitPrice'], 0)) * num(pick(i, ['quantity', 'qty'], 1))))) + '</td></tr>';
+        money(orderItemTotal(i)) + '</td></tr>';
     }).join('') + '</tbody></table></div>' +
     '<div class="totals">' +
-      (o.subtotal != null ? '<div class="row"><span>Subtotal</span><span>' + money(o.subtotal) + '</span></div>' : '') +
-      (o.deliveryFee ? '<div class="row"><span>Taxa de entrega</span><span>' + money(o.deliveryFee) + '</span></div>' : '') +
-      (o.discount ? '<div class="row"><span>Desconto</span><span>− ' + money(o.discount) + '</span></div>' : '') +
+      (o.subtotalCents != null ? '<div class="row"><span>Subtotal</span><span>' + moneyCents(o.subtotalCents) + '</span></div>' : '') +
+      (o.deliveryFeeCents ? '<div class="row"><span>Taxa de entrega</span><span>' + moneyCents(o.deliveryFeeCents) + '</span></div>' : '') +
+      (o.discountCents ? '<div class="row"><span>Desconto</span><span>− ' + moneyCents(o.discountCents) + '</span></div>' : '') +
       '<div class="row grand"><span>Total</span><span>' + money(orderTotal(o)) + '</span></div></div>' +
     (o.address ? '<p class="muted">📍 ' + esc(typeof o.address === 'string' ? o.address : JSON.stringify(o.address)) + '</p>' : '') +
     (o.notes || o.observation ? '<p style="color:var(--warn)">📝 ' + esc(o.notes || o.observation) + '</p>' : '') +
@@ -1217,7 +1289,7 @@ function parseAddonsText(text) {
 }
 function addonsToText(addons) {
   return asArray({ items: addons }).map((a) =>
-    (typeof a === 'string' ? a : a.name) + ': ' + num(a.price).toFixed(2).replace('.', ',')).join('\n');
+    (typeof a === 'string' ? a : a.name) + ': ' + addonPrice(a).toFixed(2).replace('.', ',')).join('\n');
 }
 async function adminProducts(body) {
   const [productsData, catsData] = await Promise.all([api('/api/products'), api('/api/categories').catch(() => [])]);
@@ -1230,14 +1302,15 @@ async function adminProducts(body) {
   const renderList = (filter) => {
     const shown = products.filter((p) => !filter || String(p.name).toLowerCase().includes(filter));
     list.innerHTML = shown.length ? '<div class="grid grid-2">' + shown.map((p) => {
-      const available = p.available !== false && p.active !== false;
+      const available = productAvailable(p);
       const stock = pick(p, ['stock', 'inventory'], null);
       return '<article class="card" style="display:flex;gap:1rem">' + mediaThumb(pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], ''), p.name) +
         '<div style="flex:1;min-width:0"><strong>' + esc(p.name) + '</strong> ' +
         '<span class="badge">' + esc(catName(pick(p, ['categoryId', 'category_id', 'category'], ''))) + '</span>' +
         '<p class="muted small">' + esc(p.description || '') + '</p>' +
-        '<p style="color:var(--gold-2);font-weight:800">' + money(p.price) +
-        (p.promoPrice ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(p.price) + '</span>' : '') + '</p>' +
+        '<p style="color:var(--gold-2);font-weight:800">' + money(productPrice(p)) +
+        (productPromoPrice(p) > 0 && productPromoPrice(p) < productBasePrice(p)
+          ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(productBasePrice(p)) + '</span>' : '') + '</p>' +
         '<p class="small"><span class="badge ' + (available ? 'badge-ok' : 'badge-danger') + '">' + (available ? 'Disponível' : 'Indisponível') + '</span>' +
         (stock !== null ? ' <span class="muted">estoque: ' + esc(stock) + '</span>' : '') + '</p>' +
         '<div class="row-actions" style="margin-top:.6rem"><button class="btn btn-ghost btn-sm" data-edit-prod="' + esc(p.id) + '">Editar</button>' +
@@ -1250,7 +1323,7 @@ async function adminProducts(body) {
       const p = products.find((x) => String(x.id) === b.dataset.toggleProd);
       try {
         await api('/api/products/' + encodeURIComponent(p.id), { method: 'PUT',
-          body: Object.assign({}, p, { available: p.available === false }) });
+          body: { available: p.available === false } });
         toast('Disponibilidade atualizada.'); adminProducts(body);
       } catch (e) { toast(e.message, true); }
     });
@@ -1273,8 +1346,8 @@ async function adminProducts(body) {
           (p && String(pick(p, ['categoryId', 'category_id', 'category'], '')) === String(c.id) ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>') +
       field('Descrição', '<textarea name="description" maxlength="400">' + esc(p ? (p.description || '') : '') + '</textarea>') +
       '<div class="form-row">' +
-        field('Preço (R$) *', '<input name="price" type="number" step="0.01" min="0" required value="' + esc(p ? num(p.price) : '') + '">') +
-        field('Preço promocional (R$)', '<input name="promoPrice" type="number" step="0.01" min="0" value="' + esc(p && p.promoPrice ? num(p.promoPrice) : '') + '">') +
+        field('Preço (R$) *', '<input name="price" type="number" step="0.01" min="0" required value="' + esc(p ? productBasePrice(p).toFixed(2) : '') + '">') +
+        field('Preço promocional (R$)', '<input name="promoPrice" type="number" step="0.01" min="0" value="' + esc(p && productPromoPrice(p) ? productPromoPrice(p).toFixed(2) : '') + '">') +
       '</div><div class="form-row">' +
         field('Estoque (vazio = ilimitado)', '<input name="stock" type="number" min="0" value="' + esc(p && p.stock != null ? p.stock : '') + '">') +
         field('Ordem', '<input name="sortOrder" type="number" min="0" value="' + esc(p ? num(p.sortOrder) : products.length) + '">') +
@@ -1284,7 +1357,7 @@ async function adminProducts(body) {
       field('Enviar foto', '<input name="photoFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif">' +
         '<img class="img-preview" id="prod-preview" alt="Prévia do produto" ' + (safeUrl(media) && !isVideoUrl(media) ? 'src="' + esc(safeUrl(media)) + '"' : 'hidden') + '>') +
       field('Adicionais (um por linha: nome: preço)', '<textarea name="addons" placeholder="Queijo extra: 6,00&#10;Bacon: 8,00">' +
-        esc(p ? addonsToText(p.addons || p.extras || []) : '') + '</textarea>') +
+        esc(p ? addonsToText(productAddons(p)) : '') + '</textarea>') +
       '<label class="check"><input type="checkbox" name="available" ' + (!p || p.available !== false ? 'checked' : '') + '><span>Disponível para pedidos</span></label>' +
       '<label class="check"><input type="checkbox" name="featured" ' + (p && p.featured ? 'checked' : '') + '><span>Destaque no cardápio/site</span></label>' +
       '<button class="btn btn-gold btn-block" type="submit">Salvar produto</button></form>', true);
@@ -1383,7 +1456,7 @@ async function adminPromotions(body) {
 function promoSummary(p) {
   const v = num(pick(p, ['value', 'discount', 'amount'], 0));
   if (p.type === 'free_delivery') return 'Entrega grátis';
-  if (p.type === 'fixed') return money(v) + ' de desconto';
+  if (p.type === 'fixed') return money(v / 100) + ' de desconto';
   return v + '% de desconto';
 }
 
@@ -1806,45 +1879,72 @@ async function tabPlans(box) {
   loading(box);
   let plans = PLAN_FALLBACK;
   try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* fallback */ }
-  try { session.plan = await api('/api/plan'); } catch (e) { /* mantém */ }
-  const plan = session.plan || {};
-  const current = planById(plans, currentPlanId());
-  const status = String(pick(plan, ['status', 'state'], 'active')).toLowerCase();
-  const statusBadge = ['active', 'paid', 'trial'].includes(status)
-    ? '<span class="badge badge-ok">Ativo</span>'
-    : ['overdue', 'expired', 'maintenance_overdue'].includes(status)
+  let planError = null;
+  try { session.plan = await api('/api/plan'); } catch (e) { planError = e; }
+  const sub = subscriptionData();
+  const current = planById(plans, currentPlanId()) || PLAN_FALLBACK[0];
+  const status = planStatus();
+  const maintStatus = String(sub.maintenanceStatus || '').toLowerCase();
+  const pending = status === 'pending';
+  const overdue = status === 'active' && maintStatus === 'expired';
+  const statusBadge = pending
+    ? '<span class="badge badge-warn">Aguardando ativação</span>'
+    : overdue
       ? '<span class="badge badge-danger">Manutenção vencida</span>'
-      : '<span class="badge badge-warn">Aguardando pagamento</span>';
-  const history = asArray(plan, ['history', 'payments', 'invoices']);
+      : status === 'active'
+        ? '<span class="badge badge-ok">Ativo</span>'
+        : '<span class="badge badge-warn">Aguardando pagamento</span>';
+  const history = asArray(session.plan || {}, ['history', 'payments', 'invoices']);
+  const dueAt = sub.maintenanceEndsAt || sub.endsAt || null;
+  const mainButton = pending
+    ? '<button class="btn btn-gold" id="pay-activation">Pagar ativação (' + money(current.activation) + ')</button>'
+    : '<button class="btn btn-gold" id="renew-maintenance">' +
+      (overdue ? 'Pagar manutenção' : 'Renovar manutenção') + ' (' + money(current.monthly) + ')</button>';
   box.innerHTML = pageHead('Planos', 'Seu plano, vencimento e renovação.') +
+    (planError ? '<div class="alert alert-error" role="alert">Não consegui conferir sua assinatura agora (' +
+      esc(planError.message) + '). Os planos abaixo continuam valendo; recarregue a página para tentar de novo.</div>' : '') +
     '<section class="card card-gold"><div style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center">' +
-      '<div style="margin-right:auto"><p class="eyebrow">Plano atual</p><h3 style="font-size:1.7rem">' + esc(current.name) + '</h3>' +
+      '<div style="margin-right:auto"><p class="eyebrow">' + (pending ? 'Plano escolhido' : 'Plano atual') + '</p>' +
+      '<h3 style="font-size:1.7rem">' + esc(current.name) + '</h3>' +
       '<p class="muted">' + money(current.activation) + ' ativação · ' + money(current.monthly) + '/mês de manutenção</p>' +
-      '<p class="muted">Vencimento da manutenção: <strong style="color:var(--cream)">' +
-        fmtDate(pick(plan, ['maintenanceDueAt', 'dueAt', 'expiresAt', 'currentPeriodEnd', 'renewsAt'], null)) + '</strong></p></div>' +
+      '<p class="muted">' + (pending
+        ? 'Ative para liberar pedidos pelo cardápio. Os primeiros 30 dias de manutenção estão incluídos na ativação.'
+        : 'Vencimento da manutenção: <strong style="color:var(--cream)">' + fmtDate(dueAt) + '</strong>') + '</p></div>' +
       '<div>' + statusBadge + '</div></div>' +
-      '<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.3rem">' +
-        '<button class="btn btn-gold" id="renew-maintenance">Renovar manutenção (' + money(current.monthly) + ')</button>' +
-        (!isEnterprise() ? '<button class="btn btn-ghost" data-upgrade>Fazer upgrade para Enterprise</button>' : '') +
-      '</div><p class="muted small" style="margin-top:.9rem">Os primeiros 30 dias de manutenção foram incluídos na ativação. ' +
-      'Se a manutenção vencer, site, agente e pagamento online pausam até renovar; cardápio e dados ficam guardados.</p></section>' +
+      '<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.3rem">' + mainButton +
+        (!isEnterprise() ? '<button class="btn btn-ghost" data-upgrade>' +
+          (pending ? 'Ativar já no Enterprise' : 'Fazer upgrade para Enterprise') + '</button>' : '') +
+      '</div><p class="muted small" style="margin-top:.9rem">Os primeiros 30 dias de manutenção estão incluídos na ativação. ' +
+      'Se a manutenção vencer, pedidos novos, site, agente e pagamento online pausam até renovar; cardápio e dados ficam guardados.</p></section>' +
     '<div class="grid grid-2" style="margin-top:1.1rem;align-items:stretch">' +
       plans.map((p) => planCard(p, p.id === 'enterprise', p.id === 'empresarial'
         ? ['Pagamento online Pix/cartão', 'Site profissional no Google', 'Agente de atendimento'] : [])).join('') +
     '</div>' +
     (history.length ? '<section class="card" style="margin-top:1.1rem"><h3>Histórico de pagamentos</h3>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Valor</th><th>Status</th></tr></thead><tbody>' +
-      history.map((h) => '<tr><td>' + fmtDate(pick(h, ['date', 'createdAt', 'paidAt'], null)) + '</td><td>' +
-        esc(pick(h, ['description', 'kind', 'type'], 'Pagamento')) + '</td><td>' + money(pick(h, ['amount', 'value', 'total'], 0)) +
+      history.map((h) => '<tr><td>' + fmtDate(pick(h, ['paidAt', 'date', 'createdAt'], null)) + '</td><td>' +
+        esc(pick(h, ['description', 'kind', 'type'], 'Pagamento')) + '</td><td>' +
+        (h.amountCents !== undefined && h.amountCents !== null ? moneyCents(h.amountCents)
+          : money(pick(h, ['amount', 'value', 'total'], 0))) +
         '</td><td>' + esc(pick(h, ['status'], '—')) + '</td></tr>').join('') + '</tbody></table></div></section>' : '');
-  $('#renew-maintenance').onclick = (e) => startCheckout('maintenance', null, e.currentTarget);
+  const payBtn = $('#pay-activation', box);
+  if (payBtn) payBtn.onclick = (e) => startCheckout('activation', current.id, e.currentTarget);
+  const renewBtn = $('#renew-maintenance', box);
+  if (renewBtn) renewBtn.onclick = (e) => startCheckout('maintenance', null, e.currentTarget);
   $$('.plan-card .btn', box).forEach((b) => {
     const href = b.getAttribute('href') || '';
-    if (href.includes('plan=' + currentPlanId())) { b.textContent = 'Plano atual'; b.removeAttribute('href'); b.classList.add('btn-ghost'); }
-    else if (href.includes('enterprise')) {
-      b.textContent = 'Fazer upgrade';
+    if (href.includes('plan=' + current.id)) {
+      b.textContent = pending ? 'Plano escolhido' : 'Plano atual';
+      b.removeAttribute('href'); b.classList.add('btn-ghost');
+      if (pending) b.onclick = (e) => { e.preventDefault(); startCheckout('activation', current.id, b); };
+    } else if (href.includes('enterprise')) {
+      b.textContent = pending ? 'Ativar no Enterprise' : 'Fazer upgrade';
       b.removeAttribute('href');
-      b.onclick = (e) => { e.preventDefault(); startCheckout('upgrade', 'enterprise', b); };
+      b.onclick = (e) => { e.preventDefault(); startCheckout(pending ? 'activation' : 'upgrade', 'enterprise', b); };
+    } else if (href.includes('empresarial') && pending) {
+      b.textContent = 'Ativar no Empresarial';
+      b.removeAttribute('href');
+      b.onclick = (e) => { e.preventDefault(); startCheckout('activation', 'empresarial', b); };
     }
   });
 }
@@ -1993,18 +2093,20 @@ function publicDataNormalize(data) {
     categories: asArray(d, ['categories']),
     products: asArray(d, ['products', 'items', 'menu']),
     promotions: asArray(d, ['promotions', 'coupons']),
-    config: d.config || d.orderConfig || restaurant,
+    config: d.config || d.orderConfig || restaurant.orderConfig || restaurant,
     features: d.features || restaurant.features || {},
-    plan: pick(d, ['plan', 'planId'], pick(restaurant, ['plan', 'planId'], 'empresarial'))
+    plan: pick(d, ['plan', 'planId'], pick(restaurant, ['plan', 'planId'], 'empresarial')),
+    table: d.table || null
   };
 }
 function publicHasFeature(pub, name) {
   const f = pub.features || {};
-  if (Array.isArray(f)) return f.includes(name);
+  const aliases = { onlinePayment: 'pagamentoOnline', agent: 'agente', site: 'siteOficial' };
+  if (Array.isArray(f)) return f.includes(name) || f.includes(aliases[name]);
   if (f && name in f) return !!f[name];
-  return pub.plan === 'enterprise';
+  if (aliases[name] && aliases[name] in f) return !!f[aliases[name]];
+  return false;
 }
-function productPrice(p) { return num(p.promoPrice) > 0 ? num(p.promoPrice) : num(p.price); }
 function productMedia(p) { return safeUrl(pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], ''), { video: true }); }
 
 async function viewPublicMenu(slug) {
@@ -2030,7 +2132,12 @@ async function viewPublicMenu(slug) {
   const logo = safeUrl(pick(r, ['logo', 'logoUrl'], ''));
   const cover = safeUrl(pick(r, ['cover', 'coverUrl'], ''));
   const cfg = pub.config || {};
-  const isOpen = cfg.open !== false && cfg.isOpen !== false && r.open !== false;
+  const accepting = r.acceptingOrders !== false && cfg.acceptOrders !== false;
+  const isOpen = accepting && r.openNow !== false;
+  const pausedMessage = r.pausedMessage ||
+    (!accepting ? 'Os pedidos online estão pausados no momento. Chama a gente no WhatsApp que atendemos você.' : '');
+  const minOrder = cents(cfg.minOrderCents) !== null ? cents(cfg.minOrderCents) : num(cfg.minOrder);
+  const deliveryFee = cents(cfg.deliveryFeeCents) !== null ? cents(cfg.deliveryFeeCents) : num(cfg.deliveryFee);
   const cart = [];
   const catsWithProducts = pub.categories.filter((c) =>
     pub.products.some((p) => String(pick(p, ['categoryId', 'category_id', 'category'], '')) === String(c.id)));
@@ -2054,8 +2161,10 @@ async function viewPublicMenu(slug) {
         '<p style="margin-top:.7rem"><span class="badge ' + (isOpen ? 'badge-ok' : 'badge-danger') + '">' +
           (isOpen ? 'Aberto para pedidos' : 'Fechado no momento') + '</span>' +
           (cfg.estimatedMinutes ? ' <span class="badge">⏱ ' + esc(cfg.estimatedMinutes) + ' min</span>' : '') +
-          (num(cfg.minOrder) ? ' <span class="badge">Mínimo ' + money(cfg.minOrder) + '</span>' : '') + '</p>' +
+          (minOrder ? ' <span class="badge">Mínimo ' + money(minOrder) + '</span>' : '') + '</p>' +
       '</div></section>' +
+    (pausedMessage ? '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
+      '<div class="alert alert-info" role="status">' + esc(pausedMessage) + '</div></div>' : '') +
     '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
       '<input id="menu-search" type="search" placeholder="🔎 Buscar no cardápio…" aria-label="Buscar no cardápio"></div>' +
     '<nav class="cat-nav" aria-label="Categorias"><div class="cat-nav-inner">' +
@@ -2081,15 +2190,15 @@ async function viewPublicMenu(slug) {
   const body = $('#menu-body');
   const productCard = (p) => {
     const media = productMedia(p);
-    const available = p.available !== false && p.active !== false && num(p.stock, 1) > 0;
+    const available = productAvailable(p);
     return '<button type="button" class="product' + (available ? '' : ' unavailable') + '" data-product="' + esc(p.id) + '"' +
       (available ? '' : ' disabled aria-disabled="true"') + '>' +
       '<span class="info"><strong>' + esc(p.name) + '</strong>' +
       (p.featured ? ' <span class="badge">Destaque</span>' : '') +
       (p.description ? '<span class="desc">' + esc(p.description) + '</span>' : '') +
       '<span class="price">' + money(productPrice(p)) +
-        (num(p.promoPrice) > 0 && num(p.promoPrice) < num(p.price)
-          ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(p.price) + '</span>' : '') +
+        (productPromoPrice(p) > 0 && productPromoPrice(p) < productBasePrice(p)
+          ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(productBasePrice(p)) + '</span>' : '') +
         (available ? '' : ' · <span style="color:#f0a79c">Esgotado</span>') + '</span></span>' +
       (media ? (isVideoUrl(media)
         ? '<video class="media" src="' + esc(media) + '" muted playsinline loop preload="metadata" aria-label="Vídeo de ' + esc(p.name) + '"></video>'
@@ -2136,7 +2245,7 @@ async function viewPublicMenu(slug) {
   function productModal(p) {
     if (!p) return;
     const media = productMedia(p);
-    const addons = asArray(p, ['addons', 'extras', 'options']);
+    const addons = productAddons(p);
     let qty = 1;
     const m = openModal(modalHead(p.name, p.description || '') +
       (media ? (isVideoUrl(media)
@@ -2144,7 +2253,7 @@ async function viewPublicMenu(slug) {
         : '<img src="' + esc(media) + '" alt="' + esc(p.name) + '" style="width:100%;border-radius:14px;margin-bottom:1rem;max-height:300px;object-fit:cover">') : '') +
       (addons.length ? '<h4 style="margin-bottom:.5rem">Adicionais</h4>' + addons.map((a, i) => {
         const aName = typeof a === 'string' ? a : a.name;
-        const aPrice = num(typeof a === 'string' ? 0 : a.price);
+        const aPrice = addonPrice(a);
         return '<label class="check"><input type="checkbox" data-addon="' + i + '"><span style="flex:1">' + esc(aName) +
           '</span><strong style="color:var(--accent)">+ ' + money(aPrice) + '</strong></label>';
       }).join('') : '') +
@@ -2155,9 +2264,9 @@ async function viewPublicMenu(slug) {
         '<output id="qty-out" aria-live="polite">1</output>' +
         '<button type="button" id="qty-plus" aria-label="Aumentar">+</button></span>' +
         '<button class="btn btn-brand" id="add-cart" style="flex:1" ' + (isOpen ? '' : 'disabled') + '></button></div>' +
-      (isOpen ? '' : '<p class="alert alert-error" style="margin-top:1rem">O restaurante está fechado para pedidos agora.</p>'));
+      (isOpen ? '' : '<p class="alert alert-error" style="margin-top:1rem">' + esc(pausedMessage || 'O restaurante está fechado para pedidos agora.') + '</p>'));
     const chosen = () => $$('[data-addon]:checked', m).map((c) => addons[Number(c.dataset.addon)]);
-    const unit = () => productPrice(p) + chosen().reduce((s, a) => s + num(typeof a === 'string' ? 0 : a.price), 0);
+    const unit = () => productPrice(p) + chosen().reduce((s, a) => s + addonPrice(a), 0);
     const refresh = () => {
       $('#qty-out', m).textContent = qty;
       $('#add-cart', m).textContent = 'Adicionar · ' + money(unit() * qty);
@@ -2169,7 +2278,7 @@ async function viewPublicMenu(slug) {
     $('#add-cart', m).onclick = () => {
       cart.push({
         productId: p.id, name: p.name, qty: qty, unit: unit(),
-        addons: chosen().map((a) => ({ name: typeof a === 'string' ? a : a.name, price: num(typeof a === 'string' ? 0 : a.price) })),
+        addons: chosen().map((a) => ({ id: a.id || undefined, name: typeof a === 'string' ? a : a.name, price: addonPrice(a) })),
         notes: $('#item-notes', m).value.trim()
       });
       closeModal();
@@ -2213,11 +2322,11 @@ async function viewPublicMenu(slug) {
     const form = $('#checkout-form', m);
     const totals = () => {
       const subtotal = cartTotal();
-      const fee = type === 'delivery' ? num(cfg.deliveryFee) : 0;
+      const fee = type === 'delivery' ? deliveryFee : 0;
       let discount = 0;
       if (coupon) {
         if (coupon.type === 'free_delivery') discount = fee;
-        else if (coupon.type === 'fixed') discount = Math.min(subtotal, num(coupon.value));
+        else if (coupon.type === 'fixed') discount = Math.min(subtotal, num(coupon.value) / 100);
         else discount = subtotal * num(coupon.value) / 100;
       }
       return { subtotal: subtotal, fee: fee, discount: discount, total: Math.max(0, subtotal + fee - discount) };
@@ -2265,9 +2374,10 @@ async function viewPublicMenu(slug) {
       if (!found) {
         coupon = null;
         msg.innerHTML = '<span style="color:#f0a79c">Cupom não encontrado. Confira o código — a validação final é feita ao enviar o pedido.</span>';
-      } else if (num(found.minOrder) > cartTotal()) {
+      } else if ((cents(found.minOrderCents) || num(found.minOrder)) > cartTotal()) {
         coupon = null;
-        msg.innerHTML = '<span style="color:#f0a79c">Este cupom vale para pedidos a partir de ' + money(found.minOrder) + '.</span>';
+        msg.innerHTML = '<span style="color:#f0a79c">Este cupom vale para pedidos a partir de ' +
+          money(cents(found.minOrderCents) || num(found.minOrder)) + '.</span>';
       } else {
         coupon = found;
         msg.innerHTML = '<span style="color:#b7dca6">Cupom aplicado: ' + esc(promoSummary(found)) + ' 🎉</span>';
@@ -2280,9 +2390,9 @@ async function viewPublicMenu(slug) {
       e.preventDefault();
       const fd = new FormData(form);
       const t = totals();
-      if (num(cfg.minOrder) && t.subtotal < num(cfg.minOrder)) {
+      if (minOrder && t.subtotal < minOrder) {
         showError($('#checkout-error', m), new ApiError(400, 'min_order',
-          'O pedido mínimo é ' + money(cfg.minOrder) + '. Adicione mais um item para continuar.'));
+          'O pedido mínimo é ' + money(minOrder) + '. Adicione mais um item para continuar.'));
         return;
       }
       const payload = {
@@ -2386,7 +2496,7 @@ function viewTracking(slug, code, token, pub) {
         '<div class="tbl-wrap" style="margin-top:1rem"><table class="tbl"><tbody>' +
           orderItems(order).map((i) => '<tr><td>' + num(pick(i, ['quantity', 'qty'], 1)) + '× ' +
             esc(pick(i, ['name', 'productName', 'title'], 'Item')) + '</td><td style="text-align:right">' +
-            money(num(pick(i, ['total', 'subtotal'], num(pick(i, ['price', 'unitPrice'], 0)) * num(pick(i, ['quantity', 'qty'], 1))))) + '</td></tr>').join('') +
+            money(orderItemTotal(i)) + '</td></tr>').join('') +
         '</tbody></table></div>' +
         '<div class="totals"><div class="row grand"><span>Total</span><span>' + money(orderTotal(order)) + '</span></div></div>' +
         (paid ? '<p class="center"><span class="badge badge-ok">Pago ✓</span></p>' : '') +
