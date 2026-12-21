@@ -148,7 +148,7 @@ Netlify (produção) ou no seu terminal (desenvolvimento):
 |---|---|---|
 | `DATABASE_URL` | Connection string do Neon Postgres (obrigatória em produção; sem ela, arquivo local) | `postgresql://usuario:senha@host/neon.tech/banco?sslmode=require` |
 | `INFINITEPAY_HANDLE` | Handle da plataforma no checkout InfinitePay | `arantedev` |
-| `PUBLIC_URL` | URL pública do site (links de retorno, webhook, QR e convites) | `https://arante-cardapios.netlify.app` |
+| `PUBLIC_URL` | URL pública do site (links de retorno, webhook, QR e convites) | `https://arante-softwere-cardapio-inteligente.netlify.app` |
 | `NODE_ENV` | `production` em produção (cookie seguro por padrão) | `production` |
 | `COOKIE_SECURE` | `1` força cookie de sessão só via HTTPS | `1` |
 | `TZ_NAME` | Fuso do restaurante (horários, relatórios, vencimentos) | `America/Boa_Vista` |
