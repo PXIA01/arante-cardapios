@@ -222,3 +222,53 @@ test('QR local sem CDN: vendor no repo e no build/upload Netlify', () => {
   assert.match(front, /\/vendor\/qrcode\.js/);
   assert.match(front, /t\.qrSvg/);
 });
+
+test('modal pausado: aviso no topo, controles desabilitados, botão cinza sem total, checkbox dourado', () => {
+  const css = fs.readFileSync(path.join(root, 'public', 'styles.css'), 'utf8');
+  // Banner de pausa antes da mídia/adicionais, com botão WhatsApp.
+  assert.match(front, /paused-banner/);
+  assert.match(front, /Pedidos online pausados/);
+  assert.match(front, /Pedir pelo WhatsApp/);
+  assert.ok(front.indexOf('paused-banner') < front.indexOf("'<h4 style=\"margin-bottom:.5rem\">Adicionais</h4>'"),
+    'aviso de pausa deve vir antes dos adicionais');
+  // Adicionais, observação e quantidade desabilitados quando pausado.
+  assert.match(front, /data-addon="' \+ i \+ '"' \+ dis/);
+  assert.match(front, /id="item-notes"[^']*' \+ dis/);
+  assert.match(front, /id="qty-minus"[^']*' \+ dis/);
+  assert.match(front, /id="qty-plus"[^']*' \+ dis/);
+  // Botão cinza "Pedidos pausados", sem total; refresh não sobrescreve.
+  assert.match(front, /btn-paused/);
+  assert.match(front, /paused \? 'Pedidos pausados' : ''/);
+  assert.match(front, /if \(!paused\) \$\('#add-cart', m\)\.innerHTML/);
+  assert.match(front, /if \(paused\) return;/);
+  // Aberto: total soma adicionais (unit = preço + adicionais, × qty).
+  assert.match(front, /const unit = \(\) => productPrice\(p\) \+ chosen\(\)\.reduce/);
+  assert.match(front, /'Adicionar · ' \+ money\(unit\(\) \* qty\)/);
+  // Checkbox dourado fixo (não rosa da marca) + foco acessível + botão pausado cinza.
+  assert.match(css, /\.check input\{[^}]*accent-color:#c9a45c/);
+  assert.doesNotMatch(css, /\.check input\{[^}]*accent-color:var\(--brand\)/);
+  assert.match(css, /\.check input:focus-visible\{outline:2px solid #e3c47f/);
+  assert.match(css, /\.btn-paused\{background:#3a3a3a/);
+  assert.match(css, /\.addon-price\{color:#e3c47f\}/);
+});
+
+test('backend: pausedMessage também quando fechado ou pedidos desligados', async () => {
+  const h = makeApp();
+  const r = await h.register('empresarial');
+  await h.activate(r);
+  await h.call('POST', '/api/seed', { cookie: r.cookie, body: { demo: true } });
+  // Pedidos desligados nas configurações.
+  await h.call('PATCH', '/api/settings', {
+    cookie: r.cookie, body: { orderConfig: { acceptOrders: false, enforceHours: false } },
+  });
+  let pub = await h.call('GET', `/api/public/${r.slug}`);
+  assert.equal(pub.body.restaurant.acceptingOrders, false);
+  assert.match(pub.body.restaurant.pausedMessage, /pausando os pedidos/);
+  // Reaberto: sem mensagem de pausa.
+  await h.call('PATCH', '/api/settings', {
+    cookie: r.cookie, body: { orderConfig: { acceptOrders: true, enforceHours: false } },
+  });
+  pub = await h.call('GET', `/api/public/${r.slug}`);
+  assert.equal(pub.body.restaurant.acceptingOrders, true);
+  assert.equal(pub.body.restaurant.pausedMessage, '');
+});
