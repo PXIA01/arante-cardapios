@@ -12,6 +12,66 @@ function esc(v) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+
+/* ---------------- ícones SVG profissionais (locais, sem CDN/emoji) ----------------
+   Conjunto consistente 24x24, traço arredondado, currentColor.
+   Uso: icon('cart') / icon('qr', 'ico-lg') — decorativo (aria-hidden);
+   o rótulo acessível fica no botão/link que contém o ícone. */
+const ICON_PATHS = {
+  logo: '<path d="M4 17.5h16"/><path d="M5.5 17.5a6.5 6.5 0 0 1 13 0"/><path d="M12 11V9.2"/><circle cx="12" cy="7.6" r="1.3"/><path d="M3 20.5h18"/>',
+  home: '<path d="M4 11.2 12 4l8 7.2"/><path d="M6.5 9.8V20h11V9.8"/><path d="M10 20v-5.2h4V20"/>',
+  kanban: '<rect x="3.5" y="4" width="17" height="16" rx="2.5"/><path d="M9.2 4v16M14.8 4v16"/><path d="M6 8h1.4M11.8 8h1.4M11.8 11.5h1.4M17.4 8H18"/>',
+  cloche: '<path d="M3.5 18h17"/><path d="M5 18a7 7 0 0 1 14 0"/><path d="M12 11V9.4"/><circle cx="12" cy="7.8" r="1.3"/><path d="M2.8 20.6h18.4"/>',
+  menuBook: '<path d="M6 3.8h12.5A1.5 1.5 0 0 1 20 5.3v13.4a1.5 1.5 0 0 1-1.5 1.5H6z"/><path d="M6 3.8v16.4"/><path d="M9.5 8h6M9.5 11.4h6"/><path d="M9.5 16.2c1.6-1.1 3.4-1.1 5 0"/>',
+  qr: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><path d="M13.5 13.5h3v3h-3zM17.5 17.5h3v3h-3zM13.5 20.5h.01M20.5 13.5h.01"/>',
+  table: '<path d="M4 8.5h16"/><path d="M6 8.5v9M18 8.5v9"/><path d="M4 17.5h16"/><path d="M9 5.2a3 3 0 0 1 6 0"/>',
+  wallet: '<path d="M4 7.2A2.2 2.2 0 0 1 6.2 5h11.3A2.5 2.5 0 0 1 20 7.5v9A2.5 2.5 0 0 1 17.5 19H6.2A2.2 2.2 0 0 1 4 16.8z"/><path d="M4 8.2h13.5a2.5 2.5 0 0 1 0 5H4"/><circle cx="16.4" cy="13.4" r="1.15" fill="currentColor" stroke="none"/>',
+  chart: '<path d="M4 4v15.2A.8.8 0 0 0 4.8 20H20"/><path d="M7.5 15.5v-4M11.5 15.5V8.8M15.5 15.5v-6.2"/><path d="m6.8 10.8 3.7-3 3 2 4-4.3"/><path d="M14.6 5.5h2.9v2.9"/>',
+  users: '<circle cx="9" cy="8.2" r="3.4"/><path d="M3.4 19.4c.7-3 2.9-4.5 5.6-4.5s4.9 1.5 5.6 4.5"/><path d="M15.4 5.4a3.4 3.4 0 0 1 0 6M17.8 15.2c1.5.6 2.5 1.9 2.9 4"/>',
+  team: '<circle cx="8" cy="8.6" r="3"/><circle cx="16.4" cy="8.6" r="3"/><path d="M2.8 19.2c.6-2.7 2.6-4.1 5.2-4.1 1.4 0 2.6.4 3.5 1.2M12.5 16.3c.9-.8 2.1-1.2 3.9-1.2 2.6 0 4.6 1.4 5.2 4.1"/><path d="M12.2 12.6v3M10.7 14.1h3"/>',
+  message: '<path d="M20 12a8 8 0 1 1-3.2-6.4L20 5l-.7 3A7.96 7.96 0 0 1 20 12z"/><path d="M8.8 10.2c.3 2.4 2.6 4.7 5 5l1.7-1.7 2.6 1.2c-.3 1.4-1.3 2-2.8 1.8C10.7 16 8 13.3 7.5 8.7c-.2-1.5.4-2.5 1.8-2.8l1.2 2.6z"/>',
+  crown: '<path d="m3.8 7.5 4.4 3.6L12 5l3.8 6.1 4.4-3.6-1.5 9.4H5.3z"/><path d="M5.3 20h13.4"/>',
+  settings: '<circle cx="12" cy="12" r="3.2"/><path d="M12 3.2v2.6M12 18.2v2.6M3.2 12h2.6M18.2 12h2.6M5.8 5.8l1.8 1.8M16.4 16.4l1.8 1.8M18.2 5.8l-1.8 1.8M7.6 16.4l-1.8 1.8"/><circle cx="12" cy="12" r="7.4" stroke-dasharray="3.2 2.6"/>',
+  search: '<circle cx="10.8" cy="10.8" r="6.3"/><path d="m15.6 15.6 4.9 4.9"/>',
+  cart: '<path d="M3 4.5h2.2l2.1 11a1.8 1.8 0 0 0 1.8 1.5h8.3a1.8 1.8 0 0 0 1.8-1.4L20.6 8H6"/><circle cx="9.6" cy="20.2" r="1.25"/><circle cx="17.2" cy="20.2" r="1.25"/>',
+  clock: '<circle cx="12" cy="12" r="8.4"/><path d="M12 7.4V12l3.2 2"/>',
+  pin: '<path d="M12 21s6.6-5.4 6.6-11A6.6 6.6 0 0 0 5.4 10C5.4 15.6 12 21 12 21z"/><circle cx="12" cy="10" r="2.5"/>',
+  phone: '<path d="M6.6 3.8h3l1.4 4.4-2 1.6a12.6 12.6 0 0 0 5.2 5.2l1.6-2 4.4 1.4v3a2 2 0 0 1-2.1 2C10.4 18.7 5.3 13.6 4.6 5.9a2 2 0 0 1 2-2.1z"/>',
+  pix: '<path d="M12 3.4 20.6 12 12 20.6 3.4 12z"/><path d="M8.6 8.6h6.8v6.8H8.6z"/><path d="m12 8.6 3.4 3.4-3.4 3.4-3.4-3.4z"/>',
+  card: '<rect x="3" y="5.5" width="18" height="13" rx="2.4"/><path d="M3 9.8h18"/><path d="M6.5 15h4.5"/>',
+  agent: '<path d="M5 13.5a7 7 0 0 1 14 0"/><rect x="3.6" y="12.8" width="3.6" height="6" rx="1.8"/><rect x="16.8" y="12.8" width="3.6" height="6" rx="1.8"/><path d="M18.6 18.8v.4a2.4 2.4 0 0 1-2.4 2.3h-3.4"/><circle cx="12" cy="13.8" r="2.1"/>',
+  globe: '<circle cx="12" cy="12" r="8.6"/><path d="M3.4 12h17.2M12 3.4c2.3 2.4 3.4 5.3 3.4 8.6s-1.1 6.2-3.4 8.6c-2.3-2.4-3.4-5.3-3.4-8.6S9.7 5.8 12 3.4z"/>',
+  edit: '<path d="M15.8 4.6a2.3 2.3 0 0 1 3.3 3.3L9.4 17.6 5 19l1.4-4.4z"/><path d="m13.9 6.5 3.3 3.3"/>',
+  camera: '<path d="M4 8h3l1.6-2.4h6.8L17 8h3a1.6 1.6 0 0 1 1.6 1.6v8.8A1.6 1.6 0 0 1 20 20H4a1.6 1.6 0 0 1-1.6-1.6V9.6A1.6 1.6 0 0 1 4 8z"/><circle cx="12" cy="13.6" r="3.6"/>',
+  video: '<rect x="3" y="6.5" width="12.5" height="11" rx="2.2"/><path d="m15.5 10.8 5-3.1v8.6l-5-3.1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  logout: '<path d="M9.5 4.5H6.8A2.3 2.3 0 0 0 4.5 6.8v10.4a2.3 2.3 0 0 0 2.3 2.3h2.7"/><path d="M15.5 8.5 19 12l-3.5 3.5M19 12H10"/>',
+  printer: '<path d="M7 8V3.8h10V8"/><rect x="4" y="8" width="16" height="8" rx="2"/><path d="M7 13.5h10v6.7H7z"/><circle cx="17.4" cy="11" r=".9" fill="currentColor" stroke="none"/>',
+  download: '<path d="M12 4v10.5M7.8 10.8 12 15l4.2-4.2"/><path d="M4.5 19.5h15"/>',
+  alert: '<path d="M12 4.2 21 19.5H3z"/><path d="M12 10v4.2"/><circle cx="12" cy="17" r=".9" fill="currentColor" stroke="none"/>',
+  note: '<path d="M6.5 3.8h8L19 8.3v11.9H6.5z"/><path d="M14.3 3.8v4.7H19M9.3 13h5.4M9.3 16.4h5.4"/>',
+  check: '<path d="m4.8 12.6 4.6 4.6L19.2 7.4"/>',
+  checkCircle: '<circle cx="12" cy="12" r="8.6"/><path d="m8.4 12.4 2.6 2.6 4.8-5.4"/>',
+  trash: '<path d="M4.5 6.5h15M9.5 6.5V4.8a.8.8 0 0 1 .8-.8h3.4a.8.8 0 0 1 .8.8v1.7M6.5 6.5l.9 12.2A1.8 1.8 0 0 0 9.2 20.4h5.6a1.8 1.8 0 0 0 1.8-1.7l.9-12.2"/><path d="M10 10.5v6M14 10.5v6"/>',
+  lock: '<rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><circle cx="12" cy="15" r="1.3" fill="currentColor" stroke="none"/>',
+  star: '<path d="m12 3.6 2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 17l-5.2 2.8 1-5.9L3.5 9.8l5.9-.8z"/>',
+  pasta: '<path d="M4 13.5h16a8 8 0 0 1-16 0z"/><path d="M7.5 13.5c.8-2.6 2.4-4 4.5-4s3.7 1.4 4.5 4"/><path d="M10.2 9.6c.5-1.9 1.7-3 3.1-3.4M13.8 9.4c.7-1.6 1.9-2.6 3.4-2.8"/>',
+  salad: '<path d="M3.8 13h16.4a8.2 8.2 0 0 1-16.4 0z"/><path d="M7 13c-.6-2.8.8-5 3.2-5.8.4 2-.4 4-2 5.3M12.4 12.4c-.2-3 1.4-5.3 4-6 .8 2.4-.2 4.9-2.3 6.2"/>',
+  dessert: '<path d="M6 10.5h12l-1.4 9H7.4z"/><path d="M6 10.5a3 3 0 0 1 3-3.2A3.4 3.4 0 0 1 12 5.4a3.4 3.4 0 0 1 3 1.9 3 3 0 0 1 3 3.2"/><path d="M12 5.4V3.8"/><circle cx="12" cy="3.2" r="1"/>'
+};
+function icon(name, cls) {
+  const path = ICON_PATHS[name] || ICON_PATHS.cloche;
+  return '<svg class="ico-svg' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ' +
+    'aria-hidden="true" focusable="false">' + path + '</svg>';
+}
+function brandSeal(logo, initial) {
+  if (logo) return '<span class="brand-seal"><img src="' + esc(logo) + '" alt=""></span>';
+  return '<span class="brand-seal" aria-hidden="true">' + icon('logo', 'ico-brand') + '</span>';
+}
+
 function safeUrl(u, opts) {
   opts = opts || {};
   if (!u || typeof u !== 'string') return '';
@@ -294,7 +354,7 @@ function closeModal() {
 function modalHead(title, sub) {
   return '<div class="modal-head"><div><h3>' + esc(title) + '</h3>' +
     (sub ? '<p class="muted small">' + esc(sub) + '</p>' : '') +
-    '</div><button type="button" class="icon-btn" data-close-modal aria-label="Fechar">✕</button></div>';
+    '</div><button type="button" class="icon-btn" data-close-modal aria-label="Fechar">' + icon('close') + '</button></div>';
 }
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-close-modal]')) closeModal();
@@ -413,23 +473,23 @@ document.addEventListener('click', (e) => {
 /* ---------------- topo público ---------------- */
 function publicHeader(active) {
   return '<header class="topbar">' +
-    '<a class="brand-mark" href="/"><span class="brand-seal" aria-hidden="true">A</span>' +
+    '<a class="brand-mark" href="/">' + brandSeal() +
     '<span class="brand-name">Arante Softwares<small>Cardápios Inteligentes</small></span></a>' +
     '<nav class="topnav" aria-label="Principal">' +
     '<a href="/#beneficios">Benefícios</a><a href="/#como-funciona">Como funciona</a>' +
     '<a href="/#planos">Planos</a><a href="/#faq">Dúvidas</a>' +
     '<a href="/entrar">Entrar</a>' +
     '<a class="btn btn-gold btn-sm" href="/cadastro?plan=empresarial">Ativar meu cardápio</a></nav>' +
-    '<button class="burger only-mobile" id="burger" aria-label="Abrir menu" aria-haspopup="true"><span></span></button>' +
+    '<button class="burger only-mobile" id="burger" aria-label="Abrir menu" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button>' +
     '</header>';
 }
 function bindPublicBurger() {
   const b = $('#burger');
   if (!b) return;
   b.onclick = () => openDrawer(
-    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">A</span>' +
+    '<div class="drawer-head"><span class="brand-mark">' + brandSeal() +
     '<span class="brand-name">Arante Softwares<small>Cardápios Inteligentes</small></span></span>' +
-    '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+    '<button class="icon-btn" data-close aria-label="Fechar menu">' + icon('close') + '</button></div>' +
     '<a class="nav-item" href="/#beneficios">Benefícios</a>' +
     '<a class="nav-item" href="/#como-funciona">Como funciona</a>' +
     '<a class="nav-item" href="/#planos">Planos</a>' +
@@ -455,12 +515,12 @@ async function viewSales() {
   try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* usa contrato */ }
   const emp = planById(plans, 'empresarial'), ent = planById(plans, 'enterprise');
   const benefits = [
-    ['📱', 'QR Code na mesa', 'O cliente escaneia, vê o cardápio com fotos e pede sem esperar o garçom. O pedido cai direto no seu painel.'],
-    ['🧑‍🍳', 'Cozinha organizada', 'Kanban de atendimento: novo, aceito, preparando, pronto e entregue — com tempo de espera de cada pedido.'],
-    ['📈', 'Indicadores de verdade', 'Vendas do dia, ticket médio, pratos mais vendidos e horários de pico para decidir com número, não com achismo.'],
-    ['💰', 'Financeiro no mesmo lugar', 'Receitas por forma de pagamento, contas a pagar e receber e fechamento do dia, com exportação em CSV.'],
-    ['✏️', 'Você edita tudo', 'Preço, foto, adicional, promoção e disponibilidade mudam na hora, sem depender de ninguém.'],
-    ['💬', 'Cliente que volta', 'Mensagens prontas de confirmação, cupom de retorno e aniversário — você revisa e envia pelo seu WhatsApp.']
+    ['qr', 'QR Code na mesa', 'O cliente escaneia, vê o cardápio com fotos e pede sem esperar o garçom. O pedido cai direto no seu painel.'],
+    ['kanban', 'Cozinha organizada', 'Kanban de atendimento: novo, aceito, preparando, pronto e entregue — com tempo de espera de cada pedido.'],
+    ['chart', 'Indicadores de verdade', 'Vendas do dia, ticket médio, pratos mais vendidos e horários de pico para decidir com número, não com achismo.'],
+    ['wallet', 'Financeiro no mesmo lugar', 'Receitas por forma de pagamento, contas a pagar e receber e fechamento do dia, com exportação em CSV.'],
+    ['edit', 'Você edita tudo', 'Preço, foto, adicional, promoção e disponibilidade mudam na hora, sem depender de ninguém.'],
+    ['message', 'Cliente que volta', 'Mensagens prontas de confirmação, cupom de retorno e aniversário — você revisa e envia pelo seu WhatsApp.']
   ];
   app.innerHTML = publicHeader() + '<main>' +
     '<section class="hero"><div class="wrap grid grid-2" style="align-items:center">' +
@@ -472,9 +532,9 @@ async function viewSales() {
       '<p class="hero-note">Primeiros 30 dias de manutenção incluídos na ativação. Sem fidelidade escondida: você renova a manutenção mês a mês.</p></div>' +
       '<div class="phone-mock" aria-hidden="true"><div class="phone-screen">' +
         '<div class="phone-cover"><div><p class="eyebrow">Mesa 07</p><strong style="font-family:var(--font-display);font-size:1.35rem">Cantina da Praça</strong></div></div>' +
-        '<div class="dish-row"><span class="dish-thumb">🍝</span><div style="flex:1"><strong>Tagliatelle ao sugo</strong><br><span class="muted small">Massa fresca da casa</span></div><strong style="color:var(--gold-2)">R$ 46</strong></div>' +
-        '<div class="dish-row"><span class="dish-thumb">🥗</span><div style="flex:1"><strong>Salada da casa</strong><br><span class="muted small">Folhas, burrata e pesto</span></div><strong style="color:var(--gold-2)">R$ 32</strong></div>' +
-        '<div class="dish-row"><span class="dish-thumb">🍮</span><div style="flex:1"><strong>Pudim de leite</strong><br><span class="muted small">Receita da nonna</span></div><strong style="color:var(--gold-2)">R$ 18</strong></div>' +
+        '<div class="dish-row"><span class="dish-thumb">' + icon('pasta','ico-dish') + '</span><div style="flex:1"><strong>Tagliatelle ao sugo</strong><br><span class="muted small">Massa fresca da casa</span></div><strong style="color:var(--gold-2)">R$ 46</strong></div>' +
+        '<div class="dish-row"><span class="dish-thumb">' + icon('salad','ico-dish') + '</span><div style="flex:1"><strong>Salada da casa</strong><br><span class="muted small">Folhas, burrata e pesto</span></div><strong style="color:var(--gold-2)">R$ 32</strong></div>' +
+        '<div class="dish-row"><span class="dish-thumb">' + icon('dessert','ico-dish') + '</span><div style="flex:1"><strong>Pudim de leite</strong><br><span class="muted small">Receita da nonna</span></div><strong style="color:var(--gold-2)">R$ 18</strong></div>' +
         '<div style="padding:1rem"><span class="btn btn-gold btn-block">Ver carrinho · R$ 96,00</span></div>' +
       '</div></div>' +
     '</div></section>' +
@@ -676,7 +736,7 @@ function viewPendingPayment(plan) {
     '<p class="plan-price" style="margin:1rem 0 .3rem">' + money(plan.activation) + '</p>' +
     '<p class="muted">ativação única · depois ' + money(plan.monthly) + '/mês de manutenção<br><strong style="color:var(--gold-2)">Primeiros 30 dias de manutenção incluídos.</strong></p>' +
     '<p class="muted" style="margin:1.2rem 0">O pagamento é feito no checkout seguro (Pix ou cartão). Assim que confirmar, seu painel libera sozinho.</p>' +
-    '<button class="btn btn-gold btn-block" id="pay-activation">Pagar ativação agora</button>' +
+    '<button class="btn btn-gold btn-block" id="pay-activation">' + icon('pix') + 'Pagar ativação agora</button>' +
     '<p class="small muted" style="margin-top:1rem">Já pagou? <a href="/painel">Ir para o painel</a> · <a href="/entrar">Entrar com outra conta</a></p>' +
     '</div></main>' + publicFooter();
   bindPublicBurger();
@@ -777,7 +837,7 @@ async function viewPaymentReturn() {
   bindPublicBurger();
   const box = $('#pay-status');
   const render = (ok, title, text, actions) => {
-    box.innerHTML = '<div style="font-size:2.6rem" aria-hidden="true">' + (ok ? '🎉' : '⏳') + '</div>' +
+    box.innerHTML = '<div class="status-ico ' + (ok ? 'ok' : 'wait') + '">' + icon(ok ? 'checkCircle' : 'clock', 'ico-xl') + '</div>' +
       '<h2 style="margin:.6rem 0">' + esc(title) + '</h2><p class="muted">' + esc(text) + '</p>' +
       '<div style="display:grid;gap:.7rem;margin-top:1.4rem">' + actions + '</div>';
   };
@@ -819,17 +879,17 @@ async function viewPaymentReturn() {
    3. PAINEL ADMINISTRATIVO
    ================================================================ */
 const PANEL_TABS = [
-  ['inicio', '🏠', 'Início'],
-  ['atendimento', '🧑‍🍳', 'Atendimento'],
-  ['cardapio', '📖', 'Cardápio'],
-  ['mesas', '🪑', 'Mesas & QR'],
-  ['financeiro', '💰', 'Financeiro'],
-  ['mensagens', '💬', 'Mensagens'],
-  ['clientes', '👥', 'Clientes'],
-  ['agente', '🤖', 'Agente', 'enterprise'],
-  ['equipe', '🧑‍🤝‍🧑', 'Equipe'],
-  ['planos', '⭐', 'Planos'],
-  ['ajustes', '⚙️', 'Ajustes']
+  ['inicio', 'home', 'Início'],
+  ['atendimento', 'kanban', 'Atendimento'],
+  ['cardapio', 'menuBook', 'Cardápio'],
+  ['mesas', 'qr', 'Mesas & QR'],
+  ['financeiro', 'wallet', 'Financeiro'],
+  ['mensagens', 'message', 'Mensagens'],
+  ['clientes', 'users', 'Clientes'],
+  ['agente', 'agent', 'Agente', 'enterprise'],
+  ['equipe', 'team', 'Equipe'],
+  ['planos', 'crown', 'Planos'],
+  ['ajustes', 'settings', 'Ajustes']
 ];
 const ORDER_STATUSES = [
   ['novo', 'Novo'], ['aceito', 'Aceito'], ['preparando', 'Preparando'],
@@ -897,8 +957,8 @@ async function viewPanel() {
   const navItems = (active, cls) => PANEL_TABS.map((t) => {
     const locked = t[3] === 'enterprise' && !isEnterprise();
     return '<a href="/painel#' + t[0] + '" data-tab="' + t[0] + '" class="' + (cls || '') + (t[0] === active ? ' active' : '') + '">' +
-      '<span aria-hidden="true">' + t[1] + '</span>' + esc(t[2]) +
-      (locked ? '<span class="lock">Enterprise</span>' : '') + '</a>';
+      icon(t[1], 'ico-nav') + esc(t[2]) +
+      (locked ? '<span class="lock">' + icon('lock','ico-inline') + 'Enterprise</span>' : '') + '</a>';
   }).join('');
   const subStatus = planStatus();
   const maintStatus = String(subscriptionData().maintenanceStatus || '').toLowerCase();
@@ -906,9 +966,8 @@ async function viewPanel() {
   const overdue = subStatus === 'active' && maintStatus === 'expired';
   app.innerHTML =
     '<header class="topbar">' +
-      '<button class="burger" id="panel-burger" aria-label="Abrir menu do painel" aria-haspopup="true"><span></span></button>' +
-      '<a class="brand-mark" href="/painel#inicio"><span class="brand-seal">' +
-        (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      '<button class="burger" id="panel-burger" aria-label="Abrir menu do painel" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button>' +
+      '<a class="brand-mark" href="/painel#inicio">' + brandSeal(logo) +
         '<span class="brand-name">' + esc(name) + '<small>' + esc(currentPlanId() === 'enterprise' ? 'Enterprise' : 'Empresarial') + ' · Arante Softwares</small></span></a>' +
       '<nav class="topnav" aria-label="Atalhos">' +
         (rest.slug ? '<a href="/cardapio/' + esc(rest.slug) + '" target="_blank" rel="noopener">Ver cardápio</a>' : '') +
@@ -917,7 +976,7 @@ async function viewPanel() {
     '</header>' +
     '<div class="panel"><nav class="panel-side" id="panel-side" aria-label="Menu do painel">' + navItems(currentTab()) +
       '<div class="nav-sep" style="border-top:1px solid var(--border-soft);margin:.7rem 0"></div>' +
-      '<button id="logout-btn-2">🚪 Sair</button></nav>' +
+      '<button id="logout-btn-2">' + icon('logout','ico-nav') + 'Sair</button></nav>' +
       '<main class="panel-main" id="panel-main">' +
         (pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> Conclua o pagamento para liberar todos os recursos. ' +
           '<button class="btn btn-gold btn-sm" id="pay-now" style="margin-left:.5rem">Pagar ativação</button></div>' : '') +
@@ -936,12 +995,11 @@ async function viewPanel() {
   const renew = $('#renew-now');
   if (renew) renew.onclick = (e) => startCheckout('maintenance', null, e.currentTarget);
   $('#panel-burger').onclick = () => openDrawer(
-    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">' +
-      (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+    '<div class="drawer-head"><span class="brand-mark">' + brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '<small>Painel</small></span></span>' +
-      '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+      '<button class="icon-btn" data-close aria-label="Fechar menu">' + icon('close') + '</button></div>' +
     navItems(currentTab(), 'nav-item') +
-    '<div class="nav-sep"></div><button class="nav-item" id="drawer-logout">🚪 Sair</button>');
+    '<div class="nav-sep"></div><button class="nav-item" id="drawer-logout">' + icon('logout','ico-nav') + 'Sair</button>');
   drawer.addEventListener('click', (e) => {
     if (e.target.id === 'drawer-logout') { closeDrawer(); doLogout(); }
   });
@@ -998,7 +1056,7 @@ async function tabDashboard(box) {
       kpi('Vendas de hoje', money(salesToday), ordersToday + ' pedido(s)') +
       kpi('Ticket médio', money(ticket), 'por pedido') +
       kpi('Horário de pico', peak ? esc(String(peak)) : '—', 'maior movimento') +
-      kpi('Cancelamentos', String(cancellations), stuck ? stuck + ' pedido(s) parado(s) ⚠️' : 'nenhum pedido parado') +
+      kpi('Cancelamentos', String(cancellations), stuck ? stuck + ' pedido(s) parado(s)' : 'nenhum pedido parado') +
     '</div>' +
     '<div class="grid grid-2" style="margin-top:1.1rem">' +
       '<section class="card"><h3>Mais vendidos</h3>' +
@@ -1109,7 +1167,7 @@ function kanbanCard(o) {
   return '<article class="kcard' + (late ? ' late' : '') + '" draggable="true" data-order-id="' + esc(o.id) + '">' +
     '<div style="display:flex;justify-content:space-between;gap:.5rem"><strong>#' + esc(pick(o, ['code', 'number', 'id'], '')) + '</strong>' +
     '<span class="small ' + (late ? '' : 'muted') + '"' + (late ? ' style="color:#f0a79c;font-weight:800"' : '') + '>' +
-    esc(agoText(orderWhen(o))) + (late ? ' ⚠️ parado' : '') + '</span></div>' +
+    esc(agoText(orderWhen(o))) + (late ? ' · parado' : '') + '</span></div>' +
     '<div class="meta"><span class="badge">' + esc(orderPlace(o)) + '</span>' +
     '<span class="badge">' + esc(orderCustomer(o).name) + '</span>' +
     (o.paymentStatus || o.paid ? '<span class="badge ' + (String(o.paymentStatus).toLowerCase() === 'paid' || o.paid ? 'badge-ok' : 'badge-warn') + '">' +
@@ -1117,12 +1175,12 @@ function kanbanCard(o) {
     '<ul>' + items.slice(0, 5).map((i) => '<li>' + num(pick(i, ['quantity', 'qty'], 1)) + '× ' +
       esc(pick(i, ['name', 'productName', 'title'], 'Item')) + '</li>').join('') +
       (items.length > 5 ? '<li>+ ' + (items.length - 5) + ' item(ns)…</li>' : '') + '</ul>' +
-    (o.notes || o.observation ? '<p class="small" style="color:var(--warn)">📝 ' + esc(o.notes || o.observation) + '</p>' : '') +
+    (o.notes || o.observation ? '<p class="small note-line">' + icon('note','ico-inline') + ' ' + esc(o.notes || o.observation) + '</p>' : '') +
     '<p class="total">' + money(orderTotal(o)) + '</p>' +
     '<div class="actions">' +
       (next ? '<button class="btn btn-gold btn-sm" data-advance="' + esc(o.id) + '" data-to="' + next[0] + '">→ ' + esc(next[1].split(' /')[0]) + '</button>' : '') +
       '<button class="btn btn-ghost btn-sm" data-detail="' + esc(o.id) + '">Detalhes</button>' +
-      '<button class="btn btn-ghost btn-sm" data-msg="' + esc(o.id) + '">💬 Mensagem</button>' +
+      '<button class="btn btn-ghost btn-sm" data-msg="' + esc(o.id) + '">' + icon('message') + 'Mensagem</button>' +
       (status !== 'cancelado' && status !== 'entregue'
         ? '<button class="btn btn-danger btn-sm" data-cancel="' + esc(o.id) + '">Cancelar</button>' : '') +
     '</div></article>';
@@ -1175,7 +1233,7 @@ function orderDetailModal(o) {
       const addons = asArray(i, ['addons', 'extras', 'options']);
       return '<tr><td>' + esc(pick(i, ['name', 'productName', 'title'], 'Item')) +
         (addons.length ? '<br><span class="muted small">+ ' + addons.map((a) => esc(typeof a === 'string' ? a : a.name)).join(', ') + '</span>' : '') +
-        (i.notes || i.observation ? '<br><span class="small" style="color:var(--warn)">📝 ' + esc(i.notes || i.observation) + '</span>' : '') +
+        (i.notes || i.observation ? '<br><span class="small note-line">' + icon('note','ico-inline') + ' ' + esc(i.notes || i.observation) + '</span>' : '') +
         '</td><td>' + num(pick(i, ['quantity', 'qty'], 1)) + '</td><td>' +
         money(orderItemTotal(i)) + '</td></tr>';
     }).join('') + '</tbody></table></div>' +
@@ -1184,10 +1242,10 @@ function orderDetailModal(o) {
       (o.deliveryFeeCents ? '<div class="row"><span>Taxa de entrega</span><span>' + moneyCents(o.deliveryFeeCents) + '</span></div>' : '') +
       (o.discountCents ? '<div class="row"><span>Desconto</span><span>− ' + moneyCents(o.discountCents) + '</span></div>' : '') +
       '<div class="row grand"><span>Total</span><span>' + money(orderTotal(o)) + '</span></div></div>' +
-    (o.address ? '<p class="muted">📍 ' + esc(typeof o.address === 'string' ? o.address : JSON.stringify(o.address)) + '</p>' : '') +
-    (o.notes || o.observation ? '<p style="color:var(--warn)">📝 ' + esc(o.notes || o.observation) + '</p>' : '') +
+    (o.address ? '<p class="muted note-line">' + icon('pin','ico-inline') + ' ' + esc(typeof o.address === 'string' ? o.address : JSON.stringify(o.address)) + '</p>' : '') +
+    (o.notes || o.observation ? '<p class="note-line">' + icon('note','ico-inline') + ' ' + esc(o.notes || o.observation) + '</p>' : '') +
     '<div style="display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1.2rem">' +
-    '<button class="btn btn-gold" id="detail-msg">💬 Mensagem pronta</button>' +
+    '<button class="btn btn-gold" id="detail-msg">' + icon('message') + 'Mensagem pronta</button>' +
     '<button class="btn btn-ghost" data-close-modal>Fechar</button></div>', true);
   $('#detail-msg').onclick = () => orderMessageModal(o);
 }
@@ -1236,21 +1294,21 @@ async function tabMenuAdmin(box) {
 }
 function mediaThumb(url, alt) {
   const u = safeUrl(url, { video: true });
-  if (!u) return '<span class="dish-thumb" aria-hidden="true">🍽️</span>';
+  if (!u) return '<span class="dish-thumb" aria-hidden="true">' + icon('cloche','ico-dish') + '</span>';
   if (isVideoUrl(u)) return '<video class="media" src="' + esc(u) + '" muted playsinline preload="metadata" style="width:64px;height:64px;flex-basis:64px;border-radius:12px;object-fit:cover"></video>';
   return '<img src="' + esc(u) + '" alt="' + esc(alt || '') + '" style="width:64px;height:64px;border-radius:12px;object-fit:cover" loading="lazy">';
 }
 async function adminCategories(body) {
   const cats = asArray(await api('/api/categories'), ['categories', 'items', 'data']);
   body.innerHTML = '<div class="toolbar"><span class="grow muted">' + cats.length + ' categoria(s)</span>' +
-    '<button class="btn btn-gold" id="new-cat">+ Nova categoria</button></div>' +
+    '<button class="btn btn-gold" id="new-cat">' + icon('plus') + 'Nova categoria</button></div>' +
     (cats.length ? '<div class="grid grid-3">' + cats.map((c) =>
       '<article class="card"><h3>' + esc(c.name) + '</h3>' +
       (c.description ? '<p class="muted small">' + esc(c.description) + '</p>' : '') +
       '<p style="margin:.6rem 0"><span class="badge ' + (c.active === false ? 'badge-danger' : 'badge-ok') + '">' +
       (c.active === false ? 'Oculta' : 'Visível') + '</span></p>' +
-      '<div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-cat="' + esc(c.id) + '">Editar</button>' +
-      '<button class="btn btn-danger btn-sm" data-del-cat="' + esc(c.id) + '">Excluir</button></div></article>').join('') + '</div>'
+      '<div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-cat="' + esc(c.id) + '">' + icon('edit') + 'Editar</button>' +
+      '<button class="btn btn-danger btn-sm" data-del-cat="' + esc(c.id) + '">' + icon('trash') + 'Excluir</button></div></article>').join('') + '</div>'
       : '<div class="empty">Nenhuma categoria ainda. Crie a primeira (ex.: Entradas, Pratos, Bebidas).</div>');
   const form = (cat) => {
     const m = openModal(modalHead(cat ? 'Editar categoria' : 'Nova categoria') +
@@ -1313,9 +1371,9 @@ async function adminProducts(body) {
           ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(productBasePrice(p)) + '</span>' : '') + '</p>' +
         '<p class="small"><span class="badge ' + (available ? 'badge-ok' : 'badge-danger') + '">' + (available ? 'Disponível' : 'Indisponível') + '</span>' +
         (stock !== null ? ' <span class="muted">estoque: ' + esc(stock) + '</span>' : '') + '</p>' +
-        '<div class="row-actions" style="margin-top:.6rem"><button class="btn btn-ghost btn-sm" data-edit-prod="' + esc(p.id) + '">Editar</button>' +
+        '<div class="row-actions" style="margin-top:.6rem"><button class="btn btn-ghost btn-sm" data-edit-prod="' + esc(p.id) + '">' + icon('edit') + 'Editar</button>' +
         '<button class="btn btn-ghost btn-sm" data-toggle-prod="' + esc(p.id) + '">' + (available ? 'Pausar' : 'Reativar') + '</button>' +
-        '<button class="btn btn-danger btn-sm" data-del-prod="' + esc(p.id) + '">Excluir</button></div></div></article>';
+        '<button class="btn btn-danger btn-sm" data-del-prod="' + esc(p.id) + '">' + icon('trash') + 'Excluir</button></div></div></article>';
     }).join('') + '</div>'
       : '<div class="empty">Nenhum produto encontrado. Cadastre o primeiro prato do cardápio.</div>';
     $$('[data-edit-prod]', list).forEach((b) => b.onclick = () => productForm(products.find((p) => String(p.id) === b.dataset.editProd)));
@@ -1397,15 +1455,15 @@ async function adminProducts(body) {
 async function adminPromotions(body) {
   const promos = asArray(await api('/api/promotions'), ['promotions', 'items', 'data']);
   body.innerHTML = '<div class="toolbar"><span class="grow muted">Cupons e promoções que o cliente usa no cardápio.</span>' +
-    '<button class="btn btn-gold" id="new-promo">+ Nova promoção</button></div>' +
+    '<button class="btn btn-gold" id="new-promo">' + icon('plus') + 'Nova promoção</button></div>' +
     (promos.length ? '<div class="grid grid-3">' + promos.map((p) =>
       '<article class="card"><span class="badge">' + esc(pick(p, ['code', 'coupon'], 'PROMO')) + '</span>' +
       '<h3 style="margin:.5rem 0">' + esc(pick(p, ['name', 'title', 'description'], 'Promoção')) + '</h3>' +
       '<p class="muted small">' + esc(promoSummary(p)) + '</p>' +
       '<p class="small muted">' + (p.startsAt || p.endsAt ? fmtDate(p.startsAt) + ' → ' + fmtDate(p.endsAt) : 'Sem período definido') + '</p>' +
       '<p style="margin:.5rem 0"><span class="badge ' + (p.active === false ? 'badge-danger' : 'badge-ok') + '">' + (p.active === false ? 'Inativa' : 'Ativa') + '</span></p>' +
-      '<div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-promo="' + esc(p.id) + '">Editar</button>' +
-      '<button class="btn btn-danger btn-sm" data-del-promo="' + esc(p.id) + '">Excluir</button></div></article>').join('') + '</div>'
+      '<div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-promo="' + esc(p.id) + '">' + icon('edit') + 'Editar</button>' +
+      '<button class="btn btn-danger btn-sm" data-del-promo="' + esc(p.id) + '">' + icon('trash') + 'Excluir</button></div></article>').join('') + '</div>'
       : '<div class="empty">Nenhuma promoção ainda. Crie um cupom de retorno, por exemplo VOLTE10.</div>');
   const form = (p) => {
     const m = openModal(modalHead(p ? 'Editar promoção' : 'Nova promoção / cupom') +
@@ -1517,8 +1575,8 @@ async function tabTables(box) {
   const tableLink = (t) => location.origin + '/cardapio/' + slug + '?mesa=' +
     encodeURIComponent(pick(t, ['code', 'number', 'name', 'id'], ''));
   box.innerHTML = pageHead('Mesas & QR Code', 'Cada mesa tem seu QR: o pedido já chega identificado.',
-      '<button class="btn btn-ghost no-print" onclick="window.print()">🖨️ Imprimir cartões</button>' +
-      '<button class="btn btn-gold no-print" id="new-table">+ Nova mesa</button>') +
+      '<button class="btn btn-ghost no-print" onclick="window.print()">' + icon('printer') + 'Imprimir cartões</button>' +
+      '<button class="btn btn-gold no-print" id="new-table">' + icon('plus') + 'Nova mesa</button>') +
     (!slug ? '<div class="alert alert-error">Defina o endereço (slug) do restaurante em Ajustes para gerar os links das mesas.</div>' : '') +
     (!hasQr && !tables.some((t) => t.qrSvg) ? '<div class="alert alert-info no-print">A biblioteca de QR Code (<code>/vendor/qrcode.js</code>) não foi encontrada neste servidor. ' +
       'Você ainda pode copiar o link de cada mesa e imprimir o cartão com o link. Quando o backend servir a biblioteca, os QR Codes aparecem aqui automaticamente.</div>' : '') +
@@ -1533,8 +1591,8 @@ async function tabTables(box) {
         '<div class="row-actions no-print" style="justify-content:center;margin-top:.8rem">' +
           '<button class="btn btn-ghost btn-sm" data-copy="' + esc(tableLink(t)) + '">Copiar link</button>' +
           ((hasQr || t.qrSvg) ? '<button class="btn btn-ghost btn-sm" data-download-qr="' + esc(label) + '">Baixar PNG</button>' : '') +
-          '<button class="btn btn-ghost btn-sm" data-edit-table="' + esc(t.id) + '">Editar</button>' +
-          '<button class="btn btn-danger btn-sm" data-del-table="' + esc(t.id) + '">Excluir</button>' +
+          '<button class="btn btn-ghost btn-sm" data-edit-table="' + esc(t.id) + '">' + icon('edit') + 'Editar</button>' +
+          '<button class="btn btn-danger btn-sm" data-del-table="' + esc(t.id) + '">' + icon('trash') + 'Excluir</button>' +
         '</div></article>';
     }).join('') + '</div>'
       : '<div class="empty">Nenhuma mesa cadastrada. Crie as mesas do salão para gerar os QR Codes.</div>');
@@ -1602,12 +1660,12 @@ async function tabFinance(box) {
   const methodLabel = (m) => ({ pix: 'Pix', card: 'Cartão', credit_card: 'Cartão de crédito', debit_card: 'Cartão de débito',
     cash: 'Dinheiro', dinheiro: 'Dinheiro', online: 'Online (InfinitePay)', other: 'Outro' })[String(m).toLowerCase()] || m;
   box.innerHTML = pageHead('Financeiro', 'Receitas, contas e fechamento do período.',
-      '<a class="btn btn-ghost" href="/api/finance/export.csv" download>⬇ Exportar CSV</a>' +
+      '<a class="btn btn-ghost" href="/api/finance/export.csv" download>' + icon('download') + 'Exportar CSV</a>' +
       '<button class="btn btn-gold" id="new-entry">+ Lançamento</button>') +
     '<div class="grid grid-3">' +
       kpi('Receitas', money(income), 'no período') +
       kpi('Despesas', money(expense), 'contas e custos lançados') +
-      kpi('Saldo', money(income - expense), income - expense >= 0 ? 'positivo 👍' : 'atenção: negativo') +
+      kpi('Saldo', money(income - expense), income - expense >= 0 ? 'positivo' : 'atenção: negativo') +
     '</div>' +
     '<section class="card" style="margin-top:1.1rem"><h3>Receitas por forma de pagamento</h3>' +
       (methodRows.length ? methodRows.map(([m, v]) =>
@@ -1625,8 +1683,8 @@ async function tabFinance(box) {
             esc(pick(x, ['description', 'name', 'title'], '—')) + '</td><td>' + esc(x.category || '—') + '</td>' +
             '<td><span class="badge ' + (isExpense ? 'badge-danger' : 'badge-ok') + '">' + (isExpense ? 'Despesa' : 'Receita') + '</span></td>' +
             '<td>' + (isExpense ? '− ' : '+ ') + money(x.amount) + '</td>' +
-            '<td><div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-entry="' + esc(x.id) + '">Editar</button>' +
-            '<button class="btn btn-danger btn-sm" data-del-entry="' + esc(x.id) + '">Excluir</button></div></td></tr>';
+            '<td><div class="row-actions"><button class="btn btn-ghost btn-sm" data-edit-entry="' + esc(x.id) + '">' + icon('edit') + 'Editar</button>' +
+            '<button class="btn btn-danger btn-sm" data-del-entry="' + esc(x.id) + '">' + icon('trash') + 'Excluir</button></div></td></tr>';
         }).join('') + '</tbody></table></div>'
         : '<p class="muted" style="margin-top:.6rem">Nenhum lançamento manual. As vendas dos pedidos entram aqui conforme o backend registra.</p>') +
     '</section>';
@@ -1795,7 +1853,7 @@ async function tabAgent(box) {
       ? '<div class="grid grid-2">' + questions.map((q) =>
           '<article class="card"><p><strong>' + esc(pick(q, ['question', 'message', 'text'], '')) + '</strong></p>' +
           (pick(q, ['answer', 'reply', 'response'], null)
-            ? '<p class="muted" style="margin-top:.5rem">🤖 ' + esc(pick(q, ['answer', 'reply', 'response'], '')) + '</p>'
+            ? '<p class="muted note-line" style="margin-top:.5rem">' + icon('agent','ico-inline') + ' ' + esc(pick(q, ['answer', 'reply', 'response'], '')) + '</p>'
             : '<p style="margin-top:.5rem"><span class="badge badge-warn">Sem resposta</span> ' +
               '<span class="muted small">Cadastre essa informação no cardápio/ajustes para o agente aprender.</span></p>') +
           '<p class="muted small" style="margin-top:.6rem">' + fmtDateTime(pick(q, ['createdAt', 'date'], null)) + '</p></article>').join('') + '</div>'
@@ -2119,7 +2177,7 @@ async function viewPublicMenu(slug) {
       (mesa ? '?mesa=' + encodeURIComponent(mesa) : '')));
   } catch (e) {
     app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
-      '<div style="font-size:2.4rem" aria-hidden="true">🍽️</div><h2 style="margin:.6rem 0">Cardápio não encontrado</h2>' +
+      '<div class="status-ico wait">' + icon('cloche','ico-xl') + '</div><h2 style="margin:.6rem 0">Cardápio não encontrado</h2>' +
       '<p class="muted">' + esc(e.message) + '</p>' +
       '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softwares</a></div></main>' + publicFooter();
     bindPublicBurger();
@@ -2146,10 +2204,10 @@ async function viewPublicMenu(slug) {
 
   app.innerHTML =
     '<header class="topbar"><a class="brand-mark" href="/cardapio/' + esc(slug) + (mesa ? '?mesa=' + encodeURIComponent(mesa) : '') + '">' +
-      '<span class="brand-seal">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '<small>' + (mesa ? 'Mesa ' + esc(mesa) : 'Cardápio digital') + '</small></span></a>' +
-      '<nav class="topnav"><a href="/site/' + esc(slug) + '">Site do restaurante</a></nav>' +
-      '<button class="burger only-mobile" id="menu-burger" aria-label="Abrir menu" aria-haspopup="true"><span></span></button></header>' +
+      '<nav class="topnav"><a href="/site/' + esc(slug) + '">' + icon('globe','ico-nav') + 'Site do restaurante</a></nav>' +
+      '<button class="burger only-mobile" id="menu-burger" aria-label="Abrir menu" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button></header>' +
     '<section class="menu-hero">' +
       (cover ? '<img class="cover" src="' + esc(cover) + '" alt="">' : '') + '<div class="shade"></div>' +
       '<div class="menu-hero-inner">' +
@@ -2160,13 +2218,13 @@ async function viewPublicMenu(slug) {
             .filter(Boolean).map(esc).join(' · ') + '</p>' +
         '<p style="margin-top:.7rem"><span class="badge ' + (isOpen ? 'badge-ok' : 'badge-danger') + '">' +
           (isOpen ? 'Aberto para pedidos' : 'Fechado no momento') + '</span>' +
-          (cfg.estimatedMinutes ? ' <span class="badge">⏱ ' + esc(cfg.estimatedMinutes) + ' min</span>' : '') +
+          (cfg.estimatedMinutes ? ' <span class="badge">' + esc(cfg.estimatedMinutes) + ' min</span>' : '') +
           (minOrder ? ' <span class="badge">Mínimo ' + money(minOrder) + '</span>' : '') + '</p>' +
       '</div></section>' +
     (pausedMessage ? '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
       '<div class="alert alert-info" role="status">' + esc(pausedMessage) + '</div></div>' : '') +
     '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
-      '<input id="menu-search" type="search" placeholder="🔎 Buscar no cardápio…" aria-label="Buscar no cardápio"></div>' +
+      '<div class="search-field">' + icon('search','ico-search') + '<input id="menu-search" type="search" placeholder="Buscar no cardápio…" aria-label="Buscar no cardápio"></div></div>' +
     '<nav class="cat-nav" aria-label="Categorias"><div class="cat-nav-inner">' +
       catsWithProducts.map((c) => '<a href="#cat-' + esc(c.id) + '">' + esc(c.name) + '</a>').join('') +
       (uncategorized.length ? '<a href="#cat-outros">Outros</a>' : '') +
@@ -2174,16 +2232,15 @@ async function viewPublicMenu(slug) {
     '<main class="menu-wrap" id="menu-body"></main>' +
     '<button class="btn btn-brand cart-fab" id="cart-fab" hidden></button>' +
     (publicHasFeature(pub, 'agent')
-      ? '<button class="btn btn-ghost chat-fab" id="agent-fab" aria-label="Falar com o atendente virtual">🤖 Atendente</button>' : '') +
+      ? '<button class="btn btn-ghost chat-fab" id="agent-fab" aria-label="Falar com o atendente virtual">' + icon('agent') + 'Atendente</button>' : '') +
     '<footer class="footer"><div class="wrap center">Cardápio digital por <a href="/">Arante Softwares — Cardápios Inteligentes</a></div></footer>';
   $('#menu-burger').onclick = () => openDrawer(
-    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">' +
-      (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+    '<div class="drawer-head"><span class="brand-mark">' + brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '<small>Cardápio</small></span></span>' +
-      '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+      '<button class="icon-btn" data-close aria-label="Fechar menu">' + icon('close') + '</button></div>' +
     catsWithProducts.map((c) => '<a class="nav-item" href="#cat-' + esc(c.id) + '">' + esc(c.name) + '</a>').join('') +
     '<div class="nav-sep"></div>' +
-    '<a class="nav-item" href="/site/' + esc(slug) + '">Site do restaurante</a>' +
+    '<a class="nav-item" href="/site/' + esc(slug) + '">' + icon('globe','ico-nav') + 'Site do restaurante</a>' +
     (r.whatsapp ? '<a class="nav-item" target="_blank" rel="noopener" href="' + esc(waLink(r.whatsapp, 'Olá! Vim pelo cardápio digital.')) + '">WhatsApp do restaurante</a>' : '') +
     (r.instagram ? '<a class="nav-item" target="_blank" rel="noopener" href="https://instagram.com/' + esc(String(r.instagram).replace(/^@/, '')) + '">Instagram</a>' : ''));
 
@@ -2238,7 +2295,7 @@ async function viewPublicMenu(slug) {
   const updateFab = () => {
     const fab = $('#cart-fab');
     fab.hidden = cartCount() === 0;
-    fab.textContent = '🛒 Ver carrinho (' + cartCount() + ') · ' + money(cartTotal());
+    fab.innerHTML = icon('cart') + 'Ver carrinho (' + cartCount() + ') · ' + money(cartTotal());
   };
   $('#cart-fab').onclick = () => checkoutModal();
 
@@ -2269,7 +2326,7 @@ async function viewPublicMenu(slug) {
     const unit = () => productPrice(p) + chosen().reduce((s, a) => s + addonPrice(a), 0);
     const refresh = () => {
       $('#qty-out', m).textContent = qty;
-      $('#add-cart', m).textContent = 'Adicionar · ' + money(unit() * qty);
+      $('#add-cart', m).innerHTML = icon('cart') + 'Adicionar · ' + money(unit() * qty);
     };
     $('#qty-minus', m).onclick = () => { qty = Math.max(1, qty - 1); refresh(); };
     $('#qty-plus', m).onclick = () => { qty = Math.min(50, qty + 1); refresh(); };
@@ -2283,7 +2340,7 @@ async function viewPublicMenu(slug) {
       });
       closeModal();
       updateFab();
-      toast(p.name + ' adicionado ao carrinho 🛒');
+      toast(p.name + ' adicionado ao carrinho');
     };
   }
 
@@ -2335,9 +2392,9 @@ async function viewPublicMenu(slug) {
       $('#cart-lines', m).innerHTML = cart.length ? cart.map((i, idx) =>
         '<div class="cart-line"><div style="flex:1"><strong>' + i.qty + '× ' + esc(i.name) + '</strong>' +
         (i.addons.length ? '<br><span class="muted small">+ ' + i.addons.map((a) => esc(a.name)).join(', ') + '</span>' : '') +
-        (i.notes ? '<br><span class="small" style="color:var(--warn)">📝 ' + esc(i.notes) + '</span>' : '') +
+        (i.notes ? '<br><span class="small note-line">' + icon('note','ico-inline') + ' ' + esc(i.notes) + '</span>' : '') +
         '</div><strong>' + money(i.unit * i.qty) + '</strong>' +
-        '<button type="button" class="icon-btn" data-remove="' + idx + '" aria-label="Remover ' + esc(i.name) + '">✕</button></div>').join('')
+        '<button type="button" class="icon-btn" data-remove="' + idx + '" aria-label="Remover ' + esc(i.name) + '">' + icon('close') + '</button></div>').join('')
         : '<p class="muted center" style="padding:1rem">Carrinho vazio.</p>';
       $$('[data-remove]', m).forEach((b) => b.onclick = () => {
         cart.splice(Number(b.dataset.remove), 1);
@@ -2380,7 +2437,7 @@ async function viewPublicMenu(slug) {
           money(cents(found.minOrderCents) || num(found.minOrder)) + '.</span>';
       } else {
         coupon = found;
-        msg.innerHTML = '<span style="color:#b7dca6">Cupom aplicado: ' + esc(promoSummary(found)) + ' 🎉</span>';
+        msg.innerHTML = '<span style="color:#b7dca6">Cupom aplicado: ' + esc(promoSummary(found)) + '</span>';
       }
       renderTotals();
     };
@@ -2434,7 +2491,7 @@ async function viewPublicMenu(slug) {
 
 function agentChatModal(slug, restaurantName) {
   const m = openModal(modalHead('Atendente virtual', restaurantName + ' · responde com base no cardápio e nas informações da casa.') +
-    '<div class="chat-box" id="chat-box"><div class="chat-msg">Olá! 👋 Posso ajudar com o cardápio, horários, entrega e pagamento. O que você quer saber?</div></div>' +
+    '<div class="chat-box" id="chat-box"><div class="chat-msg">Olá! Posso ajudar com o cardápio, horários, entrega e pagamento. O que você quer saber?</div></div>' +
     '<form id="chat-form" style="display:flex;gap:.6rem;margin-top:.8rem">' +
     '<input id="chat-input" maxlength="500" placeholder="Pergunte aqui…" aria-label="Sua pergunta" autocomplete="off">' +
     '<button class="btn btn-brand" type="submit">Enviar</button></form>');
@@ -2499,9 +2556,9 @@ function viewTracking(slug, code, token, pub) {
             money(orderItemTotal(i)) + '</td></tr>').join('') +
         '</tbody></table></div>' +
         '<div class="totals"><div class="row grand"><span>Total</span><span>' + money(orderTotal(order)) + '</span></div></div>' +
-        (paid ? '<p class="center"><span class="badge badge-ok">Pago ✓</span></p>' : '') +
+        (paid ? '<p class="center"><span class="badge badge-ok">' + icon('check','ico-inline') + 'Pago</span></p>' : '') +
         '<div style="display:grid;gap:.6rem;margin-top:1rem">' +
-          (canPay ? '<button class="btn btn-brand btn-block" id="pay-order">Pagar online com Pix ou cartão</button>' : '') +
+          (canPay ? '<button class="btn btn-brand btn-block" id="pay-order">' + icon('pix') + 'Pagar online com Pix ou cartão</button>' : '') +
           '<button class="btn btn-ghost btn-block" id="copy-track">Copiar link de acompanhamento</button>' +
           '<button class="btn btn-ghost btn-block" data-close-modal>Voltar ao cardápio</button>' +
         '</div>';
@@ -2556,11 +2613,11 @@ async function viewPublicSite(slug) {
   const highlights = (featured.length ? featured : pub.products.filter((p) => p.available !== false)).slice(0, 6);
   app.innerHTML =
     '<header class="topbar"><a class="brand-mark" href="/site/' + esc(slug) + '">' +
-      '<span class="brand-seal">' + (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+      brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '</span></a>' +
       '<nav class="topnav"><a href="#destaques">Destaques</a><a href="#visite">Visite</a>' +
       '<a class="btn btn-brand btn-sm" href="/cardapio/' + esc(slug) + '">Ver cardápio e pedir</a></nav>' +
-      '<button class="burger only-mobile" id="site-burger" aria-label="Abrir menu" aria-haspopup="true"><span></span></button></header>' +
+      '<button class="burger only-mobile" id="site-burger" aria-label="Abrir menu" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button></header>' +
     '<main><section class="site-hero">' +
       (cover ? '<img class="cover" src="' + esc(cover) + '" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">' : '') +
       '<div class="shade" style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,4,.2),rgba(10,8,4,.9) 80%)"></div>' +
@@ -2589,11 +2646,11 @@ async function viewPublicSite(slug) {
     '<section class="section" id="visite" style="background:var(--bg-2);border-top:1px solid var(--border-soft)"><div class="wrap">' +
       '<p class="eyebrow center">Visite</p><h2 class="center" style="margin:.6rem 0 2rem">Onde e quando</h2>' +
       '<div class="grid grid-3">' +
-        '<div class="card center"><div style="font-size:1.6rem" aria-hidden="true">📍</div><h3 style="margin:.5rem 0">Endereço</h3>' +
+        '<div class="card center"><div class="info-ico">' + icon('pin','ico-lg') + '</div><h3 style="margin:.5rem 0">Endereço</h3>' +
           '<p class="muted">' + esc(r.address || 'Consulte pelo WhatsApp') + '</p></div>' +
-        '<div class="card center"><div style="font-size:1.6rem" aria-hidden="true">🕐</div><h3 style="margin:.5rem 0">Horários</h3>' +
+        '<div class="card center"><div class="info-ico">' + icon('clock','ico-lg') + '</div><h3 style="margin:.5rem 0">Horários</h3>' +
           '<p class="muted">' + esc(typeof r.hours === 'string' && r.hours ? r.hours : 'Consulte pelo WhatsApp') + '</p></div>' +
-        '<div class="card center"><div style="font-size:1.6rem" aria-hidden="true">💬</div><h3 style="margin:.5rem 0">Contato</h3>' +
+        '<div class="card center"><div class="info-ico">' + icon('phone','ico-lg') + '</div><h3 style="margin:.5rem 0">Contato</h3>' +
           '<p class="muted">' + (r.whatsapp ? esc(r.whatsapp) + '<br>' : '') +
           (r.instagram ? '<a target="_blank" rel="noopener" href="https://instagram.com/' + esc(String(r.instagram).replace(/^@/, '')) + '">@' + esc(String(r.instagram).replace(/^@/, '')) + '</a>' : '') + '</p></div>' +
       '</div></div></section></main>' +
@@ -2601,10 +2658,9 @@ async function viewPublicSite(slug) {
       '<span><strong style="color:var(--cream)">' + esc(name) + '</strong></span>' +
       '<span>Site por <a href="/">Arante Softwares — Cardápios Inteligentes</a></span></div></footer>';
   $('#site-burger').onclick = () => openDrawer(
-    '<div class="drawer-head"><span class="brand-mark"><span class="brand-seal">' +
-      (logo ? '<img src="' + esc(logo) + '" alt="">' : esc(name.charAt(0).toUpperCase())) + '</span>' +
+    '<div class="drawer-head"><span class="brand-mark">' + brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '</span></span>' +
-      '<button class="icon-btn" data-close aria-label="Fechar menu">✕</button></div>' +
+      '<button class="icon-btn" data-close aria-label="Fechar menu">' + icon('close') + '</button></div>' +
     '<a class="nav-item" href="#destaques">Destaques</a><a class="nav-item" href="#visite">Visite</a>' +
     '<div class="nav-sep"></div>' +
     '<a class="btn btn-brand btn-block" href="/cardapio/' + esc(slug) + '">Ver cardápio e pedir</a>');

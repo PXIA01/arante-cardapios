@@ -3,7 +3,7 @@
 # Variáveis no painel da Netlify (nunca no código):
 #   DATABASE_URL          (obrigatória em produção, Neon Postgres)
 #   INFINITEPAY_HANDLE    (handle da plataforma; padrão: arantedev)
-#   PUBLIC_URL            (ex.: https://arante-cardapios.netlify.app)
+#   PUBLIC_URL            (ex.: https://arante-softwere-cardapio-inteligente.netlify.app)
 #   NODE_ENV=production, COOKIE_SECURE=1, TZ_NAME=America/Boa_Vista
 [build]
   # Copia o frontend para dist/, incluindo public/vendor/qrcode.js
