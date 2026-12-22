@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Servidor local — Arante Softwares, Cardápios Inteligentes.
+ * Servidor local — Arante Softweres, Cardápios Inteligentes.
  * API JSON em /api/*, site oficial (Enterprise) em /site/:slug e arquivos
  * estáticos de public/ com fallback da SPA (/, /entrar, /cardapio/:slug,
  * /pagamento/retorno). Em produção a mesma API roda como Netlify Function
