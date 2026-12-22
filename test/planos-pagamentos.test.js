@@ -112,6 +112,13 @@ test('health e plans expõem os dois planos com valores e gating do contrato', a
   const { body } = await h.call('GET', '/api/plans');
   const emp = body.plans.find((p) => p.id === 'empresarial');
   const ent = body.plans.find((p) => p.id === 'enterprise');
+  assert.equal(body.plans.length, 2);
+  assert.equal(emp.name, 'Avançado');
+  assert.equal(emp.badge, 'Plano Premium');
+  assert.equal(emp.description, 'Plano Premium — Para restaurantes que buscam uma experiência digital completa.');
+  assert.equal(ent.name, 'Enterprise');
+  assert.equal(ent.badge, 'Topo de linha');
+  assert.equal(ent.description, 'Para operações maiores e negócios com necessidades personalizadas.');
   assert.equal(emp.activationCents, 30000);
   assert.equal(emp.maintenanceCents, 9900);
   assert.equal(ent.activationCents, 50000);
@@ -216,7 +223,7 @@ test('login/logout/me e recuperação por código (uso único, regeneração inv
   })).status, 401);
 });
 
-test('ativação Empresarial: checkout 30000 no handle arantedev, só ativa com payment_check exato', async () => {
+test('ativação Avançado: checkout 30000 no handle arantedev, só ativa com payment_check exato', async () => {
   const h = makeApp();
   const reg = await h.register('empresarial');
   const co = await h.checkout(reg.cookie, { kind: 'activation' });
@@ -351,7 +358,7 @@ test('manutenção vencida pausa premium/pedidos sem apagar dados; pagar reativa
   assert.equal((await h.call('GET', `/api/public/${reg.slug}`)).body.restaurant.acceptingOrders, true);
 });
 
-test('upgrade Empresarial->Enterprise cobra só a diferença (20000) e não encurta manutenção', async () => {
+test('upgrade Avançado->Enterprise cobra só a diferença (20000) e não encurta manutenção', async () => {
   const h = makeApp();
   const reg = await h.register('empresarial');
   const t0 = h.nowMs();
