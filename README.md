@@ -1,4 +1,4 @@
-# Arante Softwares — Cardápios Inteligentes
+# Arante Softweres — Cardápios Inteligentes
 
 Cardápio digital para restaurantes, bares, pizzarias, lanchonetes e delivery:
 o cliente escaneia o QR Code da mesa (ou abre o link público), vê o cardápio

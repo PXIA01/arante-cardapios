@@ -1,6 +1,6 @@
 'use strict';
 /**
- * Adaptador Netlify Function — Arante Softwares, Cardápios Inteligentes.
+ * Adaptador Netlify Function — Arante Softweres, Cardápios Inteligentes.
  * O netlify.toml reescreve /api/* e /site/* para esta função, então os
  * caminhos públicos são exatamente os do contrato da API.
  * Exige DATABASE_URL (Neon Postgres) no ambiente da Netlify — o sistema

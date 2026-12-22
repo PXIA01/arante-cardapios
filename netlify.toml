@@ -1,4 +1,4 @@
-# Arante Softwares — Cardápios Inteligentes (Netlify)
+# Arante Softweres — Cardápios Inteligentes (Netlify)
 # Frontend estático em public/ + API em Functions (lib/app.js).
 # Variáveis no painel da Netlify (nunca no código):
 #   DATABASE_URL          (obrigatória em produção, Neon Postgres)
