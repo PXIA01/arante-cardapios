@@ -303,7 +303,7 @@ test('isolamento e permissão: outro restaurante não confirma; cozinha não con
   assert.equal(created.body.order.paid, false);
 });
 
-test('demonstração pode usar checkout da plataforma, identificado como demo', async () => {
+test('demonstração simula pagamento online sem usar checkout real da plataforma', async () => {
   const h = makeApp();
   const r = await h.register();
   await h.call('POST', '/api/seed', { cookie: r.cookie, body: { demo: true } });
@@ -323,8 +323,10 @@ test('demonstração pode usar checkout da plataforma, identificado como demo', 
     body: { token: created.body.token },
   });
   assert.equal(pay.status, 201, JSON.stringify(pay.body));
-  assert.match(pay.body.message, /demonstração da plataforma/);
-  assert.equal(h.handles[h.handles.length - 1], 'arantedev');
+  assert.equal(pay.body.simulated, true);
+  assert.equal(pay.body.checkoutUrl, null);
+  assert.match(pay.body.message, /nenhum dinheiro real/);
+  assert.equal(h.handles.includes('arantedev'), false);
 });
 
 test('frontend: Pix manual no checkout, acompanhamento, ajustes e Kanban', () => {
