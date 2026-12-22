@@ -40,10 +40,26 @@ Regras que valem para os dois planos:
   concluído), mas pedidos novos, agente, site e QR de mesa
   nova pausam até pagar a manutenção. Pagou, tudo volta na hora.
 - O cadastro nasce **pendente**: o login já funciona para montar o cardápio
-  e pagar a ativação. Restaurante real pendente não recebe pedidos de
-  produção; a demonstração (`demo:true`) liga o **modo demonstração** para
-  provar o pedido completo até checkout/balcão, com pedidos marcados demo e
-  fora de financeiro/dashboard.
+  e pagar a ativação. Restaurante real pendente sem demonstração não recebe
+  pedidos de produção.
+- **Demonstração gratuita de 24 horas (Empresarial):** CTA na página de
+  vendas (`/cadastro?demo=1`), sem cartão/pagamento, uma por
+  e-mail/restaurante (WhatsApp/slug também travam repetição). O servidor
+  grava início/fim exatos, carrega seed editável e libera todo o
+  Empresarial: cardápio público, QR de mesas, pedidos
+  mesa/retirada/delivery, Kanban, indicadores, financeiro, edição de
+  produtos/fotos/vídeos/logo/marca/cores, mensagens, automação e
+  pagamentos **simulados** (online e Pix manual sem dinheiro real; balcão
+  normal). Agente WhatsApp, domínio próprio, site e SEO do Enterprise
+  ficam bloqueados com explicação/upgrade. Banner mostra contagem
+  regressiva. Após 24h, operação/pedidos encerram no servidor, dados ficam
+  preservados e o login só acessa planos/checkout/suporte até assinar.
+- **Copiloto da demonstração:** botão flutuante no painel, tour guiado por
+  telas/funções com destaque do elemento, checklist com progresso salvo por
+  restaurante, perguntas rápidas e respostas determinísticas baseadas nas
+  funções/preços reais do app, fechar/reabrir, acessível no mobile e CTA
+  para assinar. APIs: `GET /api/demo-copilot`,
+  `POST /api/demo-copilot/ask`, `POST /api/demo-copilot/progress`.
 - Pagamento (ativação, manutenção, upgrade e pedido online) é confirmado
   **somente** quando a InfinitePay responde `paid: true` no `payment_check`
   com `amount` **e** `paid_amount` exatamente iguais ao valor cobrado.
@@ -148,8 +164,8 @@ test/*.test.js          Testes de contrato com node:test (sem deps novas)
   manutenção dos planos. No pedido de comida de restaurante real, o
   checkout automático só libera com o handle InfinitePay próprio do
   restaurante configurado em Ajustes > Pagamento; sem ele, a opção fica
-  indisponível com explicação e restam Pix manual/balcão. Só o modo
-  demonstração pode usar o handle da plataforma, identificado como demo.
+  indisponível com explicação e restam Pix manual/balcão. Na demonstração de 24h, o pagamento online é
+  simulado no servidor e nunca abre checkout real nem usa handle algum.
 - **API principal:** `GET /api/health`, `GET /api/plans`,
   `POST /api/register|login|logout|recover|recovery-codes`,
   `POST /api/checkout`, `GET /api/plan`, `GET /api/payment/status`,
@@ -157,7 +173,7 @@ test/*.test.js          Testes de contrato com node:test (sem deps novas)
   público `GET /api/public/:slug?mesa=`, `POST /api/public/:slug/orders`,
   `GET .../orders/:code?token=`, `POST .../orders/:code/pay`,
   `POST .../agent`; painel `settings`, `categories`, `products`,
-  `promotions`, `tables`, `orders` (+ `PATCH .../status`), `dashboard`,
+  `promotions`, `tables`, `orders` (+ `PATCH .../status`), `dashboard`, `demo-copilot`,
   `finance` (+ `entries`, `export.csv`), `messages`, `customers`,
   `agent/questions`, `users` (+ convites) e `seed`.
 
