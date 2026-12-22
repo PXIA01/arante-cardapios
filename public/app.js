@@ -209,31 +209,108 @@ function resetBrand() {
 class ApiError extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
+/* Cache de leitura por aba: trocar de aba e voltar não refaz a rede.
+   TTL curto onde há tempo real (pedidos), maior no catálogo/planos.
+   Mutação invalida os recursos afetados; polling usa force (sem cache,
+   mas com dedupe de requisições iguais em voo). */
+const apiCache = new Map();
+const apiInflight = new Map();
+const API_TTL_MS = [
+  [/^\/api\/orders(?:\?|$)/, 5000],
+  [/^\/api\/dashboard(?:\?|$)/, 15000],
+  [/^\/api\/finance(?:\?|$)/, 15000],
+  [/^\/api\/messages(?:\?|$)/, 10000],
+  [/^\/api\/agent\/questions(?:\?|$)/, 15000],
+  [/^\/api\/(?:categories|products|promotions|tables)(?:\?|$)/, 60000],
+  [/^\/api\/(?:me|plan|settings|users|demo-copilot)(?:\?|$)/, 30000],
+  [/^\/api\/plans(?:\?|$)/, 300000],
+  [/^\/api\/public\/[^/?]+(?:\?|$)/, 30000],
+];
+function apiTtl(path) {
+  if (/\/api\/(?:payment\/status|health)(?:\?|$)/.test(path)) return 0;
+  if (/^\/api\/public\/[^/]+\/orders\//.test(path)) return 0; // status do pedido: sempre fresco
+  const hit = API_TTL_MS.find(([re]) => re.test(path));
+  return hit ? hit[1] : 0;
+}
+function invalidateApiCache(match) {
+  for (const key of [...apiCache.keys()]) {
+    if (!match || (typeof match === 'string' ? key.startsWith(match) : match.test(key))) {
+      apiCache.delete(key);
+    }
+  }
+}
+function invalidateAfterMutation(path) {
+  const resource = String(path).split('?')[0];
+  const groups = [
+    [/^\/api\/(?:categories|products|promotions|tables)/,
+      /^\/api\/(?:categories|products|promotions|tables|dashboard|public\/)/],
+    [/^\/api\/orders/, /^\/api\/(?:orders|dashboard|finance|messages)/],
+    [/^\/api\/finance/, /^\/api\/(?:finance|dashboard)/],
+    [/^\/api\/settings/, /^\/api\/(?:settings|me|plan|public\/|demo-copilot)/],
+    [/^\/api\/users/, /^\/api\/users/],
+    [/^\/api\/(?:checkout|seed|register|login|logout|recover|invites)/, null], // tudo
+    [/^\/api\/demo-copilot/, /^\/api\/demo-copilot/],
+    [/^\/api\/public\/[^/]+\/orders/, /^\/api\/(?:orders|dashboard|finance|public\/)/],
+  ];
+  const hit = groups.find(([re]) => re.test(resource));
+  if (hit) invalidateApiCache(hit[1]);
+  else invalidateApiCache(resource);
+}
+function debounce(fn, wait) {
+  let timer = null;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait || 140);
+  };
+}
 async function api(path, opts) {
   opts = opts || {};
-  let res;
-  try {
-    res = await fetch(path, {
-      method: opts.method || 'GET',
-      credentials: 'same-origin',
-      headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-      body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
-    });
-  } catch (e) {
-    throw new ApiError(0, 'network', 'Sem conexão com o servidor. Confira sua internet e tente de novo.');
+  const method = String(opts.method || 'GET').toUpperCase();
+  const cacheable = method === 'GET' && !opts.force && opts.cache !== false;
+  const ttl = cacheable ? (opts.ttl !== undefined ? opts.ttl : apiTtl(path)) : 0;
+  if (ttl > 0) {
+    const hit = apiCache.get(path);
+    if (hit && Date.now() - hit.at < ttl) return hit.data;
   }
-  const text = await res.text();
-  let data = null;
-  try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
-  if (!res.ok) {
-    const code = data && data.error ? String(data.error) : '';
-    let msg = data && data.message ? String(data.message) : '';
-    if (!msg || /^[a-z0-9_]+$/i.test(msg)) {
-      msg = friendlyError(code, res.status);
+  // Dedupe: cliques/prefetch/polling iguais compartilham uma requisição.
+  const dedupeKey = method === 'GET' ? path : null;
+  if (dedupeKey && apiInflight.has(dedupeKey) && !opts.signal) {
+    return apiInflight.get(dedupeKey);
+  }
+  const request = (async () => {
+    let res;
+    try {
+      res = await fetch(path, {
+        method,
+        credentials: 'same-origin',
+        signal: opts.signal,
+        headers: opts.body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      throw new ApiError(0, 'network', 'Sem conexão com o servidor. Confira sua internet e tente de novo.');
     }
-    throw new ApiError(res.status, code, msg);
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!res.ok) {
+      const code = data && data.error ? String(data.error) : '';
+      let msg = data && data.message ? String(data.message) : '';
+      if (!msg || /^[a-z0-9_]+$/i.test(msg)) msg = friendlyError(code, res.status);
+      throw new ApiError(res.status, code, msg);
+    }
+    if (method !== 'GET') invalidateAfterMutation(path);
+    else if (ttl > 0 || (opts.force && apiTtl(path) > 0)) {
+      apiCache.set(path, { at: Date.now(), data });
+    }
+    return data;
+  })();
+  if (dedupeKey && !opts.signal) {
+    apiInflight.set(dedupeKey, request);
+    request.then(() => apiInflight.delete(dedupeKey), () => apiInflight.delete(dedupeKey));
   }
-  return data;
+  return request;
 }
 function friendlyError(code, status) {
   const map = {
@@ -267,7 +344,12 @@ function showError(box, err) {
     '</div>';
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
-function loading(el) { (el || app).innerHTML = '<div class="spinner" role="status" aria-label="Carregando"></div>'; }
+function loading(el) {
+  (el || app).innerHTML = '<div class="skeleton" role="status" aria-label="Carregando">' +
+    '<span class="skeleton-line skeleton-title"></span><span class="skeleton-grid">' +
+    '<span class="skeleton-card"></span><span class="skeleton-card"></span><span class="skeleton-card"></span>' +
+    '</span></div>';
+}
 function setBusy(btn, busy, label) {
   if (!btn) return;
   if (busy) { btn.dataset.label = btn.innerHTML; btn.disabled = true; btn.textContent = label || 'Aguarde…'; }
@@ -923,6 +1005,30 @@ const PANEL_TABS = [
   ['planos', 'crown', 'Planos'],
   ['ajustes', 'settings', 'Ajustes']
 ];
+const TAB_PREFETCH = {
+  inicio: ['/api/dashboard'],
+  atendimento: ['/api/orders?limit=200'],
+  cardapio: ['/api/products', '/api/categories'],
+  mesas: ['/api/tables'],
+  financeiro: ['/api/finance'],
+  mensagens: ['/api/orders?limit=50'],
+  clientes: ['/api/orders?limit=500'],
+  agente: ['/api/agent/questions'],
+  equipe: ['/api/users'],
+  planos: ['/api/plans', '/api/plan'],
+  ajustes: ['/api/settings'],
+};
+function prefetchTab(tab) {
+  (TAB_PREFETCH[tab] || []).forEach((path) => { api(path).catch(() => {}); });
+}
+function bindTabPrefetch(root) {
+  $$('[data-tab]', root || document).forEach((a) => {
+    const warm = () => prefetchTab(a.dataset.tab);
+    a.addEventListener('pointerenter', warm, { passive: true });
+    a.addEventListener('focus', warm);
+    a.addEventListener('touchstart', warm, { passive: true });
+  });
+}
 const ORDER_STATUSES = [
   ['novo', 'Novo'], ['aceito', 'Aceito'], ['preparando', 'Preparando'],
   ['pronto', 'Pronto'], ['entregue', 'Entregue / Finalizado'], ['cancelado', 'Cancelado']
@@ -1272,14 +1378,14 @@ async function askDemoCopilot(question, label) {
 
 async function viewPanel() {
   loading();
-  try {
-    session.me = await api('/api/me');
-  } catch (e) {
-    location.href = '/entrar';
-    return;
-  }
-  try { session.plan = await api('/api/plan'); } catch (e) { session.plan = null; }
-  try { session.settings = await api('/api/settings'); } catch (e) { session.settings = null; }
+  // Paralelo: antes eram 3 idas sequenciais à Function antes da 1ª aba.
+  const [meRes, planRes, settingsRes] = await Promise.allSettled([
+    api('/api/me'), api('/api/plan'), api('/api/settings'),
+  ]);
+  if (meRes.status !== 'fulfilled') { location.href = '/entrar'; return; }
+  session.me = meRes.value;
+  session.plan = planRes.status === 'fulfilled' ? planRes.value : null;
+  session.settings = settingsRes.status === 'fulfilled' ? settingsRes.value : null;
   const rest = Object.assign({}, meRestaurant(), session.settings || {});
   applyBrand(rest.brandColor, rest.accentColor);
   const name = pick(rest, ['restaurantName', 'name'], 'Meu restaurante');
@@ -1336,14 +1442,20 @@ async function viewPanel() {
       '<button class="icon-btn" data-close aria-label="Fechar menu">' + icon('close') + '</button></div>' +
     navItems(currentTab(), 'nav-item') +
     '<div class="nav-sep"></div><button class="nav-item" id="drawer-logout">' + icon('logout','ico-nav') + 'Sair</button>');
+  bindTabPrefetch(drawer);
   drawer.addEventListener('click', (e) => {
     if (e.target.id === 'drawer-logout') { closeDrawer(); doLogout(); }
   });
   window.onhashchange = () => { if (location.pathname.startsWith('/painel')) renderTab(); };
   if (demoTrialExpired() && currentTab() !== 'planos') history.replaceState(null, '', '/painel#planos');
+  bindTabPrefetch(document);
   renderTab();
   renderDemoBanner();
   mountDemoCopilot(false);
+  // Aquece as abas mais usadas quando o navegador está ocioso.
+  const warmIdle = () => ['atendimento', 'cardapio', 'financeiro'].forEach(prefetchTab);
+  if (window.requestIdleCallback) requestIdleCallback(warmIdle, { timeout: 2500 });
+  else setTimeout(warmIdle, 1200);
   if (window.__aranteDemoTimer) clearInterval(window.__aranteDemoTimer);
   if (demoTrialActive()) {
     let reloaded = false;
@@ -1500,25 +1612,37 @@ async function tabKanban(box) {
       const col = orders.filter((o) => normStatus(o.status) === status);
       return '<section class="kcol" data-status="' + status + '" aria-label="' + esc(label) + '">' +
         '<div class="kcol-head">' + esc(label) + '<span class="count">' + col.length + '</span></div>' +
-        (col.length ? col.map((o) => kanbanCard(o)).join('') : '<p class="muted small center" style="padding:1rem 0">Nenhum pedido</p>') +
+        (col.length ? col.slice(0, 40).map((o) => kanbanCard(o)).join('') +
+          (col.length > 40 ? '<p class="muted small center" style="padding:.7rem 0">+ ' + (col.length - 40) + ' pedido(s) nesta coluna</p>' : '')
+          : '<p class="muted small center" style="padding:1rem 0">Nenhum pedido</p>') +
         '</section>';
     }).join('') + '</div>';
     bindKanban(board, () => orders, load);
   };
-  const load = async () => {
+  let failures = 0;
+  const load = async (force) => {
     try {
-      orders = asArray(await api('/api/orders'), ['orders', 'items', 'data']);
+      orders = asArray(await api('/api/orders?limit=200', { force: Boolean(force) }), ['orders', 'items', 'data']);
+      failures = 0;
       render();
     } catch (e) {
-      board.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>';
+      failures += 1;
+      if (!orders.length) board.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>';
     }
   };
-  $('#kanban-refresh').onclick = load;
-  await load();
+  $('#kanban-refresh').onclick = () => load(true);
+  await load(false);
   clearInterval(kanbanTimer);
+  // Polling inteligente: só na aba visível, com recuo após erros.
+  let ticks = 0;
   kanbanTimer = setInterval(() => {
-    if (location.pathname.startsWith('/painel') && currentTab() === 'atendimento' && !document.hidden) load();
-    else clearInterval(kanbanTimer);
+    if (!(location.pathname.startsWith('/painel') && currentTab() === 'atendimento')) {
+      clearInterval(kanbanTimer); return;
+    }
+    if (document.hidden) return;
+    ticks += 1;
+    if (failures && ticks % Math.min(6, failures + 1) !== 0) return;
+    load(true);
   }, 20000);
 }
 function kanbanCard(o) {
@@ -1713,8 +1837,8 @@ async function tabMenuAdmin(box) {
 function mediaThumb(url, alt) {
   const u = safeUrl(url, { video: true });
   if (!u) return '<span class="dish-thumb" aria-hidden="true">' + icon('cloche','ico-dish') + '</span>';
-  if (isVideoUrl(u)) return '<video class="media" src="' + esc(u) + '" muted playsinline preload="metadata" style="width:64px;height:64px;flex-basis:64px;border-radius:12px;object-fit:cover"></video>';
-  return '<img src="' + esc(u) + '" alt="' + esc(alt || '') + '" style="width:64px;height:64px;border-radius:12px;object-fit:cover" loading="lazy">';
+  if (isVideoUrl(u)) return '<video class="media" src="' + esc(u) + '" muted playsinline preload="none" style="width:64px;height:64px;flex-basis:64px;border-radius:12px;object-fit:cover"></video>';
+  return '<img src="' + esc(u) + '" alt="' + esc(alt || '') + '" style="width:64px;height:64px;border-radius:12px;object-fit:cover" loading="lazy" decoding="async">';
 }
 async function adminCategories(body) {
   const cats = asArray(await api('/api/categories'), ['categories', 'items', 'data']);
@@ -1777,7 +1901,7 @@ async function adminProducts(body) {
   const list = $('#prod-list', body);
   const renderList = (filter) => {
     const shown = products.filter((p) => !filter || String(p.name).toLowerCase().includes(filter));
-    list.innerHTML = shown.length ? '<div class="grid grid-2">' + shown.map((p) => {
+    list.innerHTML = shown.length ? '<div class="grid grid-2">' + shown.slice(0, 80).map((p) => {
       const available = productAvailable(p);
       const stock = pick(p, ['stock', 'inventory'], null);
       return '<article class="card" style="display:flex;gap:1rem">' + mediaThumb(pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], ''), p.name) +
@@ -1811,7 +1935,7 @@ async function adminProducts(body) {
     });
   };
   renderList('');
-  $('#prod-search', body).addEventListener('input', (e) => renderList(e.target.value.trim().toLowerCase()));
+  $('#prod-search', body).addEventListener('input', debounce((e) => renderList(e.target.value.trim().toLowerCase()), 140));
   const productForm = (p) => {
     const media = p ? pick(p, ['image', 'photo', 'media', 'video', 'imageUrl'], '') : '';
     const m = openModal(modalHead(p ? 'Editar produto' : 'Novo produto') +
@@ -2095,7 +2219,7 @@ async function tabFinance(box) {
     '</section>' +
     '<section class="card" style="margin-top:1.1rem"><h3>Lançamentos e contas</h3>' +
       (entries.length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Tipo</th><th>Valor</th><th></th></tr></thead><tbody>' +
-        entries.map((x) => {
+        entries.slice(-100).map((x) => {
           const isExpense = x.type === 'expense' || x.type === 'despesa';
           return '<tr><td>' + fmtDate(pick(x, ['date', 'createdAt', 'dueDate'], null)) + '</td><td>' +
             esc(pick(x, ['description', 'name', 'title'], '—')) + '</td><td>' + esc(x.category || '—') + '</td>' +
@@ -2174,7 +2298,7 @@ async function tabMessages(box) {
     '<a class="btn btn-gold" id="msg-wa" target="_blank" rel="noopener" href="#">Abrir no WhatsApp</a></div>' +
     '<div id="msg-history" style="margin-top:1.2rem"></div></section>';
   let orders = [];
-  try { orders = asArray(await api('/api/orders'), ['orders', 'items', 'data']); } catch (e) { orders = []; }
+  try { orders = asArray(await api('/api/orders?limit=50'), ['orders', 'items', 'data']); } catch (e) { orders = []; }
   const orderSel = $('#msg-order', box);
   orderSel.innerHTML = orders.length
     ? orders.slice(0, 50).map((o) => '<option value="' + esc(o.id) + '">#' + esc(pick(o, ['code', 'number', 'id'], '')) +
@@ -2230,7 +2354,7 @@ async function tabMessages(box) {
 async function tabCustomers(box) {
   loading(box);
   let orders = [];
-  try { orders = asArray(await api('/api/orders'), ['orders', 'items', 'data']); }
+  try { orders = asArray(await api('/api/orders?limit=500'), ['orders', 'items', 'data']); }
   catch (e) { box.innerHTML = '<div class="alert alert-error" role="alert">' + esc(e.message) + '</div>'; return; }
   const map = new Map();
   orders.forEach((o) => {
@@ -2247,7 +2371,7 @@ async function tabCustomers(box) {
   box.innerHTML = pageHead('Clientes', 'Quem já pediu, quanto gastou e quando voltou.') +
     (customers.length ? '<section class="card"><div class="tbl-wrap"><table class="tbl">' +
       '<thead><tr><th>Cliente</th><th>Contato</th><th>Pedidos</th><th>Total gasto</th><th>Último pedido</th><th></th></tr></thead><tbody>' +
-      customers.map((c) => '<tr><td><strong>' + esc(c.name) + '</strong></td><td>' + esc(c.phone || c.email || '—') + '</td>' +
+      customers.slice(0, 100).map((c) => '<tr><td><strong>' + esc(c.name) + '</strong></td><td>' + esc(c.phone || c.email || '—') + '</td>' +
         '<td>' + c.orders + '</td><td>' + money(c.spent) + '</td><td>' + fmtDate(c.last) + '</td>' +
         '<td>' + (c.phone ? '<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="' +
           esc(waLink(c.phone, 'Olá, ' + c.name + '! Aqui é do restaurante. Temos novidades no cardápio para você. 🍽️')) + '">WhatsApp</a>' : '') +
@@ -2401,9 +2525,10 @@ async function tabTeam(box) {
 async function tabPlans(box) {
   loading(box);
   let plans = PLAN_FALLBACK;
-  try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* fallback */ }
   let planError = null;
-  try { session.plan = await api('/api/plan'); } catch (e) { planError = e; }
+  const [plansRes, planRes] = await Promise.allSettled([api('/api/plans'), api('/api/plan')]);
+  if (plansRes.status === 'fulfilled') plans = normalizePlans(plansRes.value);
+  if (planRes.status === 'fulfilled') session.plan = planRes.value; else planError = planRes.reason;
   const sub = subscriptionData();
   const current = planById(plans, currentPlanId()) || PLAN_FALLBACK[0];
   const status = planStatus();
@@ -2815,8 +2940,8 @@ async function viewPublicMenu(slug) {
           ? ' <span class="muted" style="text-decoration:line-through;font-weight:400">' + money(productBasePrice(p)) + '</span>' : '') +
         (available ? '' : ' · <span style="color:#f0a79c">Esgotado</span>') + '</span></span>' +
       (media ? (isVideoUrl(media)
-        ? '<video class="media" src="' + esc(media) + '" muted playsinline loop preload="metadata" aria-label="Vídeo de ' + esc(p.name) + '"></video>'
-        : '<img class="media" src="' + esc(media) + '" alt="' + esc(p.name) + '" loading="lazy">') : '') +
+        ? '<video class="media" src="' + esc(media) + '" muted playsinline loop preload="none" aria-label="Vídeo de ' + esc(p.name) + '"></video>'
+        : '<img class="media" src="' + esc(media) + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async">') : '') +
       '</button>';
   };
   const renderMenu = (filter) => {
@@ -2845,7 +2970,7 @@ async function viewPublicMenu(slug) {
     });
   };
   renderMenu('');
-  $('#menu-search').addEventListener('input', (e) => renderMenu(e.target.value.trim().toLowerCase()));
+  $('#menu-search').addEventListener('input', debounce((e) => renderMenu(e.target.value.trim().toLowerCase()), 140));
 
   const cartTotal = () => cart.reduce((s, i) => s + i.unit * i.qty, 0);
   const cartCount = () => cart.reduce((s, i) => s + i.qty, 0);
@@ -3389,8 +3514,8 @@ async function viewPublicSite(slug) {
         const media = productMedia(p);
         return '<article class="card" style="padding:0;overflow:hidden">' +
           (media ? (isVideoUrl(media)
-            ? '<video src="' + esc(media) + '" muted playsinline loop preload="metadata" style="width:100%;height:190px;object-fit:cover"></video>'
-            : '<img src="' + esc(media) + '" alt="' + esc(p.name) + '" loading="lazy" style="width:100%;height:190px;object-fit:cover">') : '') +
+            ? '<video src="' + esc(media) + '" muted playsinline loop preload="none" style="width:100%;height:190px;object-fit:cover"></video>'
+            : '<img src="' + esc(media) + '" alt="' + esc(p.name) + '" loading="lazy" decoding="async" style="width:100%;height:190px;object-fit:cover">') : '') +
           '<div style="padding:1.2rem"><h3>' + esc(p.name) + '</h3>' +
           (p.description ? '<p class="muted" style="margin:.4rem 0">' + esc(p.description) + '</p>' : '') +
           '<p style="color:var(--accent);font-weight:800">' + money(productPrice(p)) + '</p></div></article>';
