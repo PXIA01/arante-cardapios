@@ -11,6 +11,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const zlib = require('node:zlib');
 const { createApp } = require('./lib/app');
 
 const MIME = {
@@ -56,8 +57,18 @@ function createServer(options = {}) {
           body: Buffer.concat(chunks).toString('utf8'),
           ip: (req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress,
         });
-        res.writeHead(result.status, result.headers);
-        return res.end(typeof result.body === 'string' ? result.body : JSON.stringify(result.body));
+        const payload = typeof result.body === 'string' ? result.body : JSON.stringify(result.body);
+        const headers = { ...result.headers };
+        // Gzip em respostas grandes (cardápio/pedidos com imagens base64).
+        if (payload.length > 4096 && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))
+          && !headers['content-encoding']) {
+          headers['content-encoding'] = 'gzip';
+          headers.vary = 'accept-encoding';
+          res.writeHead(result.status, headers);
+          return res.end(zlib.gzipSync(payload));
+        }
+        res.writeHead(result.status, headers);
+        return res.end(payload);
       }
 
       // Estáticos de public/ com fallback da SPA para index.html.
@@ -80,8 +91,24 @@ function createServer(options = {}) {
           message: 'Frontend (public/) ainda não publicado. A API está em /api/health.',
         }));
       }
-      res.writeHead(200, { 'content-type': MIME[path.extname(file).toLowerCase()] || 'application/octet-stream' });
-      if (req.method === 'HEAD') return res.end();
+      const ext = path.extname(file).toLowerCase();
+      const rel = path.relative(publicDir, file).split(path.sep).join('/');
+      const cacheControl = rel === 'index.html' ? 'no-cache'
+        : rel.startsWith('vendor/') ? 'public, max-age=604800, stale-while-revalidate=86400'
+        : 'public, max-age=300, stale-while-revalidate=3600';
+      const headers = {
+        'content-type': MIME[ext] || 'application/octet-stream',
+        'cache-control': cacheControl,
+      };
+      if (req.method === 'HEAD') { res.writeHead(200, headers); return res.end(); }
+      if (['.html', '.css', '.js', '.json', '.svg', '.txt'].includes(ext)
+        && /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) {
+        headers['content-encoding'] = 'gzip';
+        headers.vary = 'accept-encoding';
+        res.writeHead(200, headers);
+        return fs.createReadStream(file).pipe(zlib.createGzip()).pipe(res);
+      }
+      res.writeHead(200, headers);
       return fs.createReadStream(file).pipe(res);
     } catch (err) {
       console.error('[arante-cardapios] erro no servidor:', err && err.message ? err.message : err);
