@@ -11,7 +11,10 @@ no painel do restaurante.
 
 ## Planos e regras de cobrança
 
-| | **Empresarial** | **Enterprise** |
+- **Avançado — Plano Premium:** Para restaurantes que buscam uma experiência digital completa.
+- **Enterprise — Topo de linha:** Para operações maiores e negócios com necessidades personalizadas.
+
+| | **Avançado** | **Enterprise** |
 |---|---|---|
 | Ativação (pagamento único) | R$ 300,00 | R$ 500,00 |
 | Manutenção | R$ 99,00 a cada 30 dias | R$ 147,00 a cada 30 dias |
@@ -32,7 +35,7 @@ Regras que valem para os dois planos:
 - **Sem renovação automática.** A manutenção é paga manualmente pelo
   checkout; cada pagamento **soma 30 dias ao maior entre hoje e o
   vencimento** — renovar adiantado não perde dias.
-- **Upgrade** Empresarial → Enterprise cobra só a **diferença de ativação
+- **Upgrade** Avançado → Enterprise cobra só a **diferença de ativação
   (R$ 200,00)**. Antes de ativar, trocar de plano é só escolher: paga-se a
   ativação cheia do plano escolhido. Downgrade não é vendido pelo checkout.
 - **Manutenção vencida pausa, não apaga.** O cardápio público continua em
@@ -42,11 +45,11 @@ Regras que valem para os dois planos:
 - O cadastro nasce **pendente**: o login já funciona para montar o cardápio
   e pagar a ativação. Restaurante real pendente sem demonstração não recebe
   pedidos de produção.
-- **Demonstração gratuita de 24 horas (Empresarial):** CTA na página de
+- **Demonstração gratuita de 24 horas (Avançado):** CTA na página de
   vendas (`/cadastro?demo=1`), sem cartão/pagamento, uma por
   e-mail/restaurante (WhatsApp/slug também travam repetição). O servidor
   grava início/fim exatos, carrega seed editável e libera todo o
-  Empresarial: cardápio público, QR de mesas, pedidos
+  Avançado: cardápio público, QR de mesas, pedidos
   mesa/retirada/delivery, Kanban, indicadores, financeiro, edição de
   produtos/fotos/vídeos/logo/marca/cores, mensagens, automação e
   pagamentos **simulados** (online e Pix manual sem dinheiro real; balcão
