@@ -97,7 +97,7 @@ const orderPayload = (seed, extra = {}) => ({
   ...extra,
 });
 
-test('demonstração pendente: carrinho completo até checkout online, pedido demo fora do financeiro', async () => {
+test('demonstração 24h: carrinho completo até pagamento online simulado, sem dinheiro real', async () => {
   const h = makeApp();
   const r = await h.register('empresarial');
   const seed = await h.seed(r);
@@ -118,18 +118,15 @@ test('demonstração pendente: carrinho completo até checkout online, pedido de
   });
   assert.equal(pay.status, 201, JSON.stringify(pay.body));
   assert.equal(pay.body.amountCents, 8790);
-  assert.match(pay.body.checkoutUrl, /checkout\.infinitepay\.io/);
-
-  const wh = await h.call('POST', '/api/webhooks/infinitepay', {
-    body: { order_nsu: pay.body.order_nsu, transaction_nsu: 'tx-demo', invoice_slug: `slug-${pay.body.order_nsu}` },
-  });
-  assert.equal(wh.body.paid, true);
+  assert.equal(pay.body.simulated, true);
+  assert.equal(pay.body.checkoutUrl, null);
+  assert.match(pay.body.message, /nenhum dinheiro real/);
   const track = await h.call('GET', `/api/public/${r.slug}/orders/${created.body.code}?token=${created.body.token}`);
   assert.equal(track.body.order.paymentStatus, 'pago');
   assert.equal(track.body.order.demo, true);
 
   const finance = await h.call('GET', '/api/finance', { cookie: r.cookie });
-  assert.equal(finance.body.orderRevenueCents, 0, 'pedido demo não entra no financeiro');
+  assert.ok(finance.body.orderRevenueCents > 0, 'durante a demonstração, financeiro/indicadores incluem exemplos para explorar');
   const kanban = await h.call('GET', '/api/orders', { cookie: r.cookie });
   assert.ok(kanban.body.orders.some((o) => o.code === created.body.code && o.demo));
 });
