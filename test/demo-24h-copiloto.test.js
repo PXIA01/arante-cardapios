@@ -20,8 +20,9 @@ function makeApp() {
     }
     throw new Error(`fetch inesperado: ${url}`);
   };
+  const store = new MemoryStore();
   const app = createApp({
-    store: new MemoryStore(), now: () => new Date(clock),
+    store, now: () => new Date(clock),
     env: { INFINITEPAY_HANDLE: 'arantedev', PUBLIC_URL: 'https://exemplo.test', TZ_NAME: 'America/Boa_Vista' },
     fetchImpl, rateLimit: { max: 1000, windowMs: 3600000 },
     publicRateLimit: { max: 1000, windowMs: 3600000 },
@@ -54,7 +55,7 @@ function makeApp() {
     });
     return { ...reg, slug: extra.slug || `casa-demo-${seq}`, email: extra.email || `demo${seq}@exemplo.test` };
   }
-  return { call, registerDemo, advance: (ms) => { clock += ms; }, now: () => clock };
+  return { call, registerDemo, store, advance: (ms) => { clock += ms; }, now: () => clock };
 }
 
 test('cadastro demo força Empresarial, seed editável e 24h exatas do servidor', async () => {
@@ -248,4 +249,46 @@ test('frontend: CTA demo, cadastro 24h, banner, expiração e copiloto acessíve
   assert.match(front, /pagamentos são simulados, sem dinheiro real/);
   assert.match(css, /#demo-copilot-panel/);
   assert.match(css, /@media\(max-width:640px\)/);
+});
+
+test('contagem nunca passa de 24h: endsAt legado/fuso divergente é limitado no servidor', async () => {
+  const h = makeApp();
+  const reg = await h.registerDemo();
+  const started = Date.parse(reg.body.demoTrial.startedAt);
+  // Simula o defeito da captura (24:50:52): fim gravado 50min52s além das 24h.
+  h.store.state.restaurants[0].subscription.demoTrial.endsAt =
+    new Date(started + (24 * 3600 + 50 * 60 + 52) * 1000).toISOString();
+  const plan = await h.call('GET', '/api/plan', { cookie: reg.cookie });
+  assert.equal(plan.body.subscription.demoTrial.secondsLeft, 24 * 60 * 60);
+  assert.equal(Date.parse(plan.body.subscription.demoTrial.endsAt), started + 24 * 60 * 60 * 1000);
+  assert.equal(plan.body.subscription.demoTrial.progressPercent, 0);
+  assert.ok(plan.body.subscription.demoTrial.serverNow);
+  h.advance(24 * 60 * 60 * 1000);
+  const expired = await h.call('GET', '/api/plan', { cookie: reg.cookie });
+  assert.equal(expired.body.subscription.demoTrial.status, 'expired');
+  assert.equal(expired.body.subscription.demoTrial.secondsLeft, 0);
+  assert.equal(expired.body.subscription.demoTrial.progressPercent, 100);
+});
+
+test('banner premium fechável/reabrível, progresso e mobile', () => {
+  const front = fs.readFileSync(path.join(__dirname, '..', 'public', 'app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
+  assert.match(front, /id="demo-close-banner" aria-label="Fechar aviso da demonstração"/);
+  assert.match(front, /<span>Fechar<\/span>/);
+  assert.match(front, /Abrir copiloto[\s\S]*Assinar e continuar[\s\S]*Fechar/);
+  assert.match(front, /demo-banner-progress/);
+  assert.match(front, /role="progressbar"/);
+  assert.match(front, /arante-demo-banner-hidden:/);
+  assert.match(front, /sessionStorage\.setItem\(demoBannerStorageKey/);
+  assert.match(front, /localStorage\.setItem\(demoBannerStorageKey/);
+  assert.match(front, /Mostrar aviso da demonstração/);
+  assert.match(front, /demo-reopen-banner-plans/);
+  assert.match(front, /demo-reopen-banner-copilot/);
+  assert.match(front, /DEMO_DURATION_SECONDS = 24 \* 60 \* 60/);
+  assert.match(front, /Math\.min\(DEMO_DURATION_SECONDS/);
+  assert.match(front, /performance\.now/);
+  assert.match(css, /\.demo-banner\{[^}]*display:grid/);
+  assert.match(css, /\.demo-banner-countdown\{[^}]*tabular-nums/);
+  assert.match(css, /@media\(max-width:820px\)[\s\S]*\.demo-banner-side/);
+  assert.match(css, /@media\(max-width:480px\)[\s\S]*\.demo-banner-actions/);
 });
