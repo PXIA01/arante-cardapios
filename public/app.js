@@ -977,15 +977,133 @@ function demoTrialExpired() {
   const d = demoTrialData();
   return Boolean(d && (d.expired || d.status === 'expired'));
 }
-function demoCountdownText() {
+const DEMO_DURATION_SECONDS = 24 * 60 * 60;
+let demoCountdownAnchor = null;
+function demoRemainingSeconds() {
   const d = demoTrialData();
-  if (!d || !d.endsAt) return '';
-  const ms = Math.max(0, Date.parse(d.endsAt) - Date.now());
-  const totalSec = Math.floor(ms / 1000);
+  if (!d) return 0;
+  const endsMs = Date.parse(d.endsAt || '');
+  const startedMs = Date.parse(d.startedAt || '');
+  const serverNowMs = Date.parse(d.serverNow || '');
+  // Âncora no secondsLeft do servidor + relógio monotônico do aparelho:
+  // fuso/relógio local divergente não infla a contagem (nada de 24:50:52)
+  // e o tick de 1s não acumula drift.
+  const key = [d.startedAt || '', d.endsAt || '', d.secondsLeft].join('|');
+  if (!demoCountdownAnchor || demoCountdownAnchor.key !== key) {
+    let initial = Number(d.secondsLeft);
+    if (!Number.isFinite(initial)) {
+      const effectiveEnds = Number.isFinite(startedMs)
+        ? Math.min(endsMs, startedMs + DEMO_DURATION_SECONDS * 1000)
+        : endsMs;
+      const reference = Number.isFinite(serverNowMs) ? serverNowMs : Date.now();
+      initial = Number.isFinite(effectiveEnds)
+        ? Math.ceil((effectiveEnds - reference) / 1000)
+        : 0;
+    }
+    demoCountdownAnchor = {
+      key,
+      seconds: Math.max(0, Math.min(DEMO_DURATION_SECONDS, initial)),
+      at: (window.performance && performance.now) ? performance.now() : Date.now(),
+    };
+  }
+  const nowMono = (window.performance && performance.now) ? performance.now() : Date.now();
+  const elapsed = Math.floor((nowMono - demoCountdownAnchor.at) / 1000);
+  return Math.max(0, Math.min(DEMO_DURATION_SECONDS, demoCountdownAnchor.seconds - elapsed));
+}
+function demoCountdownText() {
+  const totalSec = demoRemainingSeconds();
   const h = Math.floor(totalSec / 3600);
   const m = Math.floor((totalSec % 3600) / 60);
   const sec = totalSec % 60;
   return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+}
+function demoProgressPercent() {
+  if (demoTrialExpired()) return 100;
+  const pct = ((DEMO_DURATION_SECONDS - demoRemainingSeconds()) / DEMO_DURATION_SECONDS) * 100;
+  return Math.max(0, Math.min(100, Math.round(pct * 10) / 10));
+}
+function demoBannerStorageKey() {
+  const rest = meRestaurant();
+  const d = demoTrialData() || {};
+  const identity = rest.id || rest.slug || d.slug || 'restaurante';
+  const today = new Date();
+  const day = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') +
+    '-' + String(today.getDate()).padStart(2, '0');
+  return 'arante-demo-banner-hidden:' + identity + ':' + (d.startedAt || 'demo') + ':' + day;
+}
+function demoBannerHidden() {
+  try {
+    return sessionStorage.getItem(demoBannerStorageKey()) === '1' ||
+      localStorage.getItem(demoBannerStorageKey()) === '1';
+  } catch (e) { return false; }
+}
+function setDemoBannerHidden(hidden) {
+  try {
+    if (hidden) {
+      sessionStorage.setItem(demoBannerStorageKey(), '1');
+      localStorage.setItem(demoBannerStorageKey(), '1');
+    } else {
+      sessionStorage.removeItem(demoBannerStorageKey());
+      localStorage.removeItem(demoBannerStorageKey());
+    }
+  } catch (e) { /* armazenamento indisponível: banner segue visível */ }
+}
+function demoBannerHtml() {
+  if ((!demoTrialActive() && !demoTrialExpired()) || demoBannerHidden()) return '';
+  const expired = demoTrialExpired();
+  const progress = demoProgressPercent();
+  return '<section class="demo-banner' + (expired ? ' demo-banner-expired' : '') +
+    '" role="' + (expired ? 'alert' : 'status') + '" aria-label="Status da demonstração gratuita">' +
+    '<div class="demo-banner-icon" aria-hidden="true">' + icon(expired ? 'alert' : 'clock', 'ico-lg') + '</div>' +
+    '<div class="demo-banner-main">' +
+      '<div class="demo-banner-topline"><span class="demo-banner-status"><span class="demo-live-dot" aria-hidden="true"></span>' +
+        (expired ? 'Demonstração encerrada' : 'Demonstração ativa') + '</span>' +
+        '<span class="demo-banner-plan">Plano Empresarial · grátis por 24h</span></div>' +
+      '<h3>' + (expired ? 'Sua demonstração de 24 horas terminou' : 'Demonstração gratuita do Empresarial ativa') + '</h3>' +
+      '<p>' + (expired
+        ? 'Operação e pedidos estão pausados, mas seus dados estão preservados. Assine para continuar de onde parou.'
+        : 'Explore cardápio, QR, pedidos, Kanban, financeiro, mensagens e pagamentos simulados. Enterprise fica bloqueado.') + '</p>' +
+      '<div class="demo-banner-progress" role="progressbar" aria-label="Tempo da demonstração utilizado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + progress + '">' +
+        '<span class="demo-banner-progress-fill" style="width:' + progress + '%"></span></div>' +
+    '</div>' +
+    '<div class="demo-banner-side">' +
+      '<span class="demo-banner-count-label">' + (expired ? 'Tempo restante' : 'Restam') + '</span>' +
+      '<strong class="demo-banner-countdown demo-countdown-value" id="demo-countdown">' + esc(demoCountdownText()) + '</strong>' +
+      '<div class="demo-banner-actions">' +
+        (expired ? '' : '<button type="button" class="btn btn-gold btn-sm" id="demo-open-copilot">Abrir copiloto</button>') +
+        '<a class="btn ' + (expired ? 'btn-gold' : 'btn-ghost') + ' btn-sm" href="/painel#planos">' +
+          (expired ? 'Ver planos e assinar' : 'Assinar e continuar') + '</a>' +
+        '<button type="button" class="btn btn-ghost btn-sm demo-banner-close" id="demo-close-banner" aria-label="Fechar aviso da demonstração">' +
+          icon('close', 'ico-inline') + '<span>Fechar</span></button>' +
+      '</div>' +
+      '<span class="demo-banner-note">Fechar só oculta o aviso hoje; a demonstração continua.</span>' +
+    '</div></section>';
+}
+function renderDemoBanner() {
+  const slot = $('#demo-banner-slot');
+  if (!slot) return;
+  slot.innerHTML = demoBannerHtml();
+  const close = $('#demo-close-banner', slot);
+  if (close) close.onclick = () => {
+    setDemoBannerHidden(true);
+    renderDemoBanner();
+    toast('Aviso ocultado por hoje. Reabra em Planos ou pelo copiloto.');
+  };
+  const openCopilot = $('#demo-open-copilot', slot);
+  if (openCopilot) openCopilot.onclick = () => {
+    const fab = $('#demo-copilot-fab');
+    if (fab) fab.click();
+  };
+}
+function reopenDemoBanner() {
+  setDemoBannerHidden(false);
+  renderDemoBanner();
+  const banner = $('.demo-banner');
+  if (banner) {
+    banner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const close = $('#demo-close-banner', banner);
+    if (close) close.focus({ preventScroll: true });
+  }
 }
 let demoCopilotState = null;
 let demoCopilotStep = 0;
@@ -1048,6 +1166,8 @@ async function mountDemoCopilot(autoOpen) {
         '<button class="btn btn-gold" type="submit">Perguntar</button></form>' +
       '<div class="demo-copilot-actions" style="margin-top:1rem">' +
         '<a class="btn btn-gold" href="/painel#planos" id="demo-copilot-subscribe">Assinar e continuar</a>' +
+        (demoBannerHidden()
+          ? '<button type="button" class="btn btn-ghost" id="demo-reopen-banner-copilot">Mostrar aviso da demonstração</button>' : '') +
         (c.support && c.support.whatsappLink
           ? '<a class="btn btn-ghost" target="_blank" rel="noopener" href="' + esc(c.support.whatsappLink) + '">Suporte no WhatsApp</a>' : '') +
       '</div>';
@@ -1083,6 +1203,8 @@ async function mountDemoCopilot(autoOpen) {
     };
     const subscribe = $('#demo-copilot-subscribe', panel);
     if (subscribe) subscribe.onclick = () => setOpen(false);
+    const reopen = $('#demo-reopen-banner-copilot', panel);
+    if (reopen) reopen.onclick = () => { setOpen(false); reopenDemoBanner(); };
   };
   const setOpen = (open) => {
     panel.hidden = !open;
@@ -1183,16 +1305,8 @@ async function viewPanel() {
       '<div class="nav-sep" style="border-top:1px solid var(--border-soft);margin:.7rem 0"></div>' +
       '<button id="logout-btn-2">' + icon('logout','ico-nav') + 'Sair</button></nav>' +
       '<main class="panel-main" id="panel-main">' +
-        (demoTrialActive()
-          ? '<div class="alert alert-info demo-banner" role="status"><strong>Demonstração gratuita do Empresarial ativa.</strong> ' +
-            'Restam <strong id="demo-countdown">' + esc(demoCountdownText()) + '</strong>. Explore cardápio, QR, pedidos, Kanban, financeiro, mensagens e pagamentos simulados. ' +
-            'Enterprise fica bloqueado. <button class="btn btn-gold btn-sm" id="demo-open-copilot" style="margin-left:.5rem">Abrir copiloto</button> ' +
-            '<a class="btn btn-ghost btn-sm" href="/painel#planos">Assinar e continuar</a></div>'
-          : demoTrialExpired()
-            ? '<div class="alert alert-error demo-banner" role="alert"><strong>Sua demonstração de 24 horas terminou.</strong> ' +
-              'Operação e pedidos estão pausados, mas seus dados estão preservados. Assine Empresarial ou Enterprise para continuar. ' +
-              '<a class="btn btn-gold btn-sm" href="/painel#planos" style="margin-left:.5rem">Ver planos e assinar</a></div>'
-            : pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> ' +
+        '<div id="demo-banner-slot"></div>' +
+        (pending && !demoTrialActive() && !demoTrialExpired() ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> ' +
               'Conclua o pagamento para liberar todos os recursos. ' +
               '<button class="btn btn-gold btn-sm" id="pay-now" style="margin-left:.5rem">Pagar ativação</button></div>' : '') +
         (overdue ? '<div class="alert alert-error"><strong>Manutenção vencida.</strong> Site, agente e pagamento online ficam pausados até renovar. ' +
@@ -1221,21 +1335,27 @@ async function viewPanel() {
   window.onhashchange = () => { if (location.pathname.startsWith('/painel')) renderTab(); };
   if (demoTrialExpired() && currentTab() !== 'planos') history.replaceState(null, '', '/painel#planos');
   renderTab();
+  renderDemoBanner();
   mountDemoCopilot(false);
-  const openCopilot = $('#demo-open-copilot');
-  if (openCopilot) openCopilot.onclick = () => {
-    const fab = $('#demo-copilot-fab');
-    if (fab) fab.click();
-  };
+  if (window.__aranteDemoTimer) clearInterval(window.__aranteDemoTimer);
   if (demoTrialActive()) {
+    let reloaded = false;
     const tick = () => {
       const text = demoCountdownText();
-      const a = $('#demo-countdown'); if (a) a.textContent = text;
-      const b = $('#demo-copilot-countdown'); if (b) b.textContent = text;
-      if (text === '00:00:00') location.reload();
+      $$('.demo-countdown-value').forEach((el) => { el.textContent = text; });
+      const progress = demoProgressPercent();
+      const fill = $('.demo-banner-progress-fill');
+      if (fill) fill.style.width = progress + '%';
+      const bar = $('.demo-banner-progress');
+      if (bar) bar.setAttribute('aria-valuenow', String(progress));
+      if (demoRemainingSeconds() <= 0 && !reloaded) {
+        reloaded = true;
+        clearInterval(window.__aranteDemoTimer);
+        location.reload();
+      }
     };
     tick();
-    setInterval(tick, 1000);
+    window.__aranteDemoTimer = setInterval(tick, 1000);
   }
 }
 function currentTab() {
@@ -2318,6 +2438,8 @@ async function tabPlans(box) {
       '<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.3rem">' + mainButton +
         (!isEnterprise() ? '<button class="btn btn-ghost" data-upgrade>' +
           (pending ? 'Ativar já no Enterprise' : 'Fazer upgrade para Enterprise') + '</button>' : '') +
+        ((demoTrialActive() || demoTrialExpired()) && demoBannerHidden()
+          ? '<button class="btn btn-ghost" id="demo-reopen-banner-plans">Mostrar aviso da demonstração</button>' : '') +
       '</div><p class="muted small" style="margin-top:.9rem">Os primeiros 30 dias de manutenção estão incluídos na ativação. ' +
       'Se a manutenção vencer, pedidos novos e recursos do plano pausam até renovar; cardápio e dados ficam guardados.</p></section>' +
     '<div class="grid grid-2" style="margin-top:1.1rem;align-items:stretch">' +
@@ -2331,6 +2453,8 @@ async function tabPlans(box) {
         (h.amountCents !== undefined && h.amountCents !== null ? moneyCents(h.amountCents)
           : money(pick(h, ['amount', 'value', 'total'], 0))) +
         '</td><td>' + esc(pick(h, ['status'], '—')) + '</td></tr>').join('') + '</tbody></table></div></section>' : '');
+  const reopenBanner = $('#demo-reopen-banner-plans', box);
+  if (reopenBanner) reopenBanner.onclick = () => { reopenDemoBanner(); tabPlans(box); };
   const payBtn = $('#pay-activation', box);
   if (payBtn) payBtn.onclick = (e) => startCheckout('activation', current.id, e.currentTarget);
   const renewBtn = $('#renew-maintenance', box);
