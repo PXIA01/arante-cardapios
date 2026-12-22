@@ -1,5 +1,5 @@
 'use strict';
-/* Arante Softwares — Cardápios Inteligentes (frontend SPA, sem CDN)
+/* Arante Softweres — Cardápios Inteligentes (frontend SPA, sem CDN)
    Rotas: /  /cadastro  /entrar  /recuperar  /convite  /pagamento/retorno
           /painel#aba  /cardapio/:slug?mesa=  /site/:slug            */
 const $ = (s, r) => (r || document).querySelector(s);
@@ -476,7 +476,7 @@ document.addEventListener('click', (e) => {
 function publicHeader(active) {
   return '<header class="topbar">' +
     '<a class="brand-mark" href="/">' + brandSeal() +
-    '<span class="brand-name">Arante Softwares<small>Cardápios Inteligentes</small></span></a>' +
+    '<span class="brand-name">Arante Softweres<small>Cardápios Inteligentes</small></span></a>' +
     '<nav class="topnav" aria-label="Principal">' +
     '<a href="/#beneficios">Benefícios</a><a href="/#como-funciona">Como funciona</a>' +
     '<a href="/#planos">Planos</a><a href="/#faq">Dúvidas</a>' +
@@ -491,7 +491,7 @@ function bindPublicBurger() {
   if (!b) return;
   b.onclick = () => openDrawer(
     '<div class="drawer-head"><span class="brand-mark">' + brandSeal() +
-    '<span class="brand-name">Arante Softwares<small>Cardápios Inteligentes</small></span></span>' +
+    '<span class="brand-name">Arante Softweres<small>Cardápios Inteligentes</small></span></span>' +
     '<button class="icon-btn" data-close aria-label="Fechar menu">' + icon('close') + '</button></div>' +
     '<a class="nav-item" href="/#beneficios">Benefícios</a>' +
     '<a class="nav-item" href="/#como-funciona">Como funciona</a>' +
@@ -504,7 +504,7 @@ function bindPublicBurger() {
 }
 function publicFooter() {
   return '<footer class="footer"><div class="wrap" style="display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between">' +
-    '<span><strong style="color:var(--cream)">Arante Softwares</strong> — Cardápios Inteligentes</span>' +
+    '<span><strong style="color:var(--cream)">Arante Softweres</strong> — Cardápios Inteligentes</span>' +
     '<span><a href="/#planos">Planos</a> · <a href="/entrar">Entrar</a> · <a href="/cadastro?plan=enterprise">Enterprise</a></span>' +
     '</div></footer>';
 }
@@ -514,7 +514,7 @@ function publicFooter() {
    ================================================================ */
 async function viewSales() {
   resetBrand();
-  document.title = 'Arante Softwares — Cardápios Inteligentes';
+  document.title = 'Arante Softweres — Cardápios Inteligentes';
   let plans = PLAN_FALLBACK;
   try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* usa contrato */ }
   const emp = planById(plans, 'empresarial'), ent = planById(plans, 'enterprise');
@@ -619,7 +619,7 @@ async function viewRegister() {
   let planId = demoMode ? 'empresarial' : params.get('plan') === 'enterprise' ? 'enterprise' : 'empresarial';
   let plans = PLAN_FALLBACK;
   try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* fallback */ }
-  document.title = demoMode ? 'Demonstração grátis 24h — Arante Softwares' : 'Ativar cardápio — Arante Softwares';
+  document.title = demoMode ? 'Demonstração grátis 24h — Arante Softweres' : 'Ativar cardápio — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell">' +
     '<p class="eyebrow">' + (demoMode ? 'Demonstração gratuita · Empresarial' : 'Ativação') + '</p>' +
     '<h2 style="margin:.4rem 0 .4rem">' + (demoMode ? 'Explore grátis por 24 horas' : 'Cadastre seu restaurante') + '</h2>' +
@@ -725,7 +725,7 @@ function field(label, control, hint) {
     (hint ? ' <span class="hint">' + hint + '</span>' : '') + '</span>' + control + '</label>';
 }
 function viewRecoveryCodes(codes, next, nextLabel) {
-  document.title = 'Códigos de recuperação — Arante Softwares';
+  document.title = 'Códigos de recuperação — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell"><div class="card card-gold">' +
     '<p class="eyebrow">Guarde agora</p><h2 style="margin:.4rem 0">Seus códigos de recuperação</h2>' +
     '<p class="muted">Se esquecer a senha, é com um destes códigos que você volta a entrar. Eles aparecem <strong style="color:var(--gold-2)">uma única vez</strong> — salve em lugar seguro e não compartilhe.</p>' +
@@ -743,7 +743,7 @@ function viewRecoveryCodes(codes, next, nextLabel) {
   if (copyBtn) copyBtn.onclick = () => copyText(plain, 'Códigos copiados. Guarde bem!');
   const dl = $('#download-codes');
   if (dl) dl.onclick = () => downloadText('codigos-de-recuperacao.txt',
-    'Arante Softwares — Cardápios Inteligentes\nCódigos de recuperação (guarde em lugar seguro):\n\n' + plain + '\n');
+    'Arante Softweres — Cardápios Inteligentes\nCódigos de recuperação (guarde em lugar seguro):\n\n' + plain + '\n');
   $('#saved-codes').onchange = (e) => { $('#codes-next').disabled = !e.target.checked; };
   $('#codes-next').onclick = next;
 }
@@ -755,7 +755,7 @@ function downloadText(filename, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function viewPendingPayment(plan) {
-  document.title = 'Pagar ativação — Arante Softwares';
+  document.title = 'Pagar ativação — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell"><div class="card card-gold center">' +
     '<p class="eyebrow">Quase lá</p><h2 style="margin:.5rem 0">Ative o plano ' + esc(plan.name) + '</h2>' +
     '<p class="plan-price" style="margin:1rem 0 .3rem">' + money(plan.activation) + '</p>' +
@@ -769,7 +769,7 @@ function viewPendingPayment(plan) {
 }
 function viewLogin() {
   resetBrand();
-  document.title = 'Entrar — Arante Softwares';
+  document.title = 'Entrar — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:480px">' +
     '<p class="eyebrow">Painel do restaurante</p><h2 style="margin:.4rem 0 1.4rem">Entrar</h2>' +
     '<div id="form-error"></div><form id="login-form" class="card card-gold">' +
@@ -792,7 +792,7 @@ function viewLogin() {
 }
 function viewRecover() {
   resetBrand();
-  document.title = 'Recuperar acesso — Arante Softwares';
+  document.title = 'Recuperar acesso — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:480px">' +
     '<p class="eyebrow">Recuperação</p><h2 style="margin:.4rem 0 .5rem">Esqueci a senha</h2>' +
     '<p class="muted" style="margin-bottom:1.4rem">Use um dos códigos de recuperação que você salvou no cadastro e defina uma senha nova.</p>' +
@@ -824,7 +824,7 @@ function viewRecover() {
 function viewInvite() {
   resetBrand();
   const token = new URLSearchParams(location.search).get('token') || '';
-  document.title = 'Aceitar convite — Arante Softwares';
+  document.title = 'Aceitar convite — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:480px">' +
     '<p class="eyebrow">Equipe</p><h2 style="margin:.4rem 0 .5rem">Aceitar convite</h2>' +
     '<p class="muted" style="margin-bottom:1.4rem">Complete seus dados para entrar na equipe do restaurante.</p>' +
@@ -855,7 +855,7 @@ async function viewPaymentReturn() {
   resetBrand();
   const params = new URLSearchParams(location.search);
   const orderNsu = params.get('order_nsu') || params.get('orderNsu') || params.get('order') || '';
-  document.title = 'Confirmando pagamento — Arante Softwares';
+  document.title = 'Confirmando pagamento — Arante Softweres';
   app.innerHTML = publicHeader() + '<main class="auth-shell" style="max-width:540px"><div class="card card-gold center" id="pay-status">' +
     '<div class="spinner" role="status" aria-label="Conferindo pagamento"></div>' +
     '<h2>Conferindo seu pagamento…</h2><p class="muted" style="margin-top:.6rem">Isso leva alguns segundos. Não feche esta página.</p></div></main>' + publicFooter();
@@ -1155,7 +1155,7 @@ async function viewPanel() {
   applyBrand(rest.brandColor, rest.accentColor);
   const name = pick(rest, ['restaurantName', 'name'], 'Meu restaurante');
   const logo = safeUrl(pick(rest, ['logo', 'logoUrl'], ''));
-  document.title = name + ' — Painel | Arante Softwares';
+  document.title = name + ' — Painel | Arante Softweres';
   const navItems = (active, cls) => PANEL_TABS.map((t) => {
     const locked = t[3] === 'enterprise' && !isEnterprise();
     const expiredLocked = demoTrialExpired() && t[0] !== 'planos';
@@ -1173,7 +1173,7 @@ async function viewPanel() {
     '<header class="topbar">' +
       '<button class="burger" id="panel-burger" aria-label="Abrir menu do painel" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button>' +
       '<a class="brand-mark" href="/painel#inicio">' + brandSeal(logo) +
-        '<span class="brand-name">' + esc(name) + '<small>' + esc(currentPlanId() === 'enterprise' ? 'Enterprise' : 'Empresarial') + ' · Arante Softwares</small></span></a>' +
+        '<span class="brand-name">' + esc(name) + '<small>' + esc(currentPlanId() === 'enterprise' ? 'Enterprise' : 'Empresarial') + ' · Arante Softweres</small></span></a>' +
       '<nav class="topnav" aria-label="Atalhos">' +
         (rest.slug ? '<a href="/cardapio/' + esc(rest.slug) + '" target="_blank" rel="noopener">Ver cardápio</a>' : '') +
         '<a href="/painel#atendimento">Atendimento</a>' +
@@ -2598,7 +2598,7 @@ async function viewPublicMenu(slug) {
     app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
       '<div class="status-ico wait">' + icon('cloche','ico-xl') + '</div><h2 style="margin:.6rem 0">Cardápio não encontrado</h2>' +
       '<p class="muted">' + esc(e.message) + '</p>' +
-      '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softwares</a></div></main>' + publicFooter();
+      '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softweres</a></div></main>' + publicFooter();
     bindPublicBurger();
     return;
   }
@@ -2659,7 +2659,7 @@ async function viewPublicMenu(slug) {
     '<button class="btn btn-brand cart-fab" id="cart-fab" hidden></button>' +
     (publicHasFeature(pub, 'whatsappAgent')
       ? '<button class="btn btn-ghost chat-fab" id="agent-fab" aria-label="Falar com o agente no WhatsApp">' + icon('message') + 'WhatsApp</button>' : '') +
-    '<footer class="footer"><div class="wrap center">Cardápio digital por <a href="/">Arante Softwares — Cardápios Inteligentes</a></div></footer>';
+    '<footer class="footer"><div class="wrap center">Cardápio digital por <a href="/">Arante Softweres — Cardápios Inteligentes</a></div></footer>';
   $('#menu-burger').onclick = () => openDrawer(
     '<div class="drawer-head"><span class="brand-mark">' + brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '<small>Cardápio</small></span></span>' +
@@ -3222,7 +3222,7 @@ async function viewPublicSite(slug) {
   } catch (e) {
     app.innerHTML = publicHeader() + '<main class="auth-shell center"><div class="card">' +
       '<h2>Site não encontrado</h2><p class="muted" style="margin-top:.6rem">' + esc(e.message) + '</p>' +
-      '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softwares</a></div></main>' + publicFooter();
+      '<a class="btn btn-gold" href="/" style="margin-top:1.2rem">Conhecer o Arante Softweres</a></div></main>' + publicFooter();
     bindPublicBurger();
     return;
   }
@@ -3279,7 +3279,7 @@ async function viewPublicSite(slug) {
       '</div></div></section></main>' +
     '<footer class="footer"><div class="wrap" style="display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between">' +
       '<span><strong style="color:var(--cream)">' + esc(name) + '</strong></span>' +
-      '<span>Site por <a href="/">Arante Softwares — Cardápios Inteligentes</a></span></div></footer>';
+      '<span>Site por <a href="/">Arante Softweres — Cardápios Inteligentes</a></span></div></footer>';
   $('#site-burger').onclick = () => openDrawer(
     '<div class="drawer-head"><span class="brand-mark">' + brandSeal(logo) +
       '<span class="brand-name">' + esc(name) + '</span></span>' +
