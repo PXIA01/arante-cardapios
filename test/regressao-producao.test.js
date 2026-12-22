@@ -100,7 +100,10 @@ test('seed pendente: modo demonstração prova pedido completo marcado demo', as
   // QR da mesa existe mesmo pendente (imprimir cartão não depende do plano).
   const tables = await h.call('GET', '/api/tables', { cookie: r.cookie });
   assert.ok(tables.body.tables.length >= 5);
-  for (const t of tables.body.tables) {
+  // Lista leve (sem um SVG por mesa); QR sob demanda com ?qr=1.
+  for (const t of tables.body.tables) assert.equal(t.qrSvg, null);
+  const tablesQr = await h.call('GET', '/api/tables?qr=1', { cookie: r.cookie });
+  for (const t of tablesQr.body.tables) {
     assert.match(t.qrSvg || '', /<svg/, `mesa ${t.code} sem QR`);
     assert.match(t.url, new RegExp(`\\?mesa=${t.code}$`));
   }
