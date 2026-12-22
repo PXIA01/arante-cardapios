@@ -290,3 +290,33 @@ a.active .ico-nav,button:hover .ico-nav,a:hover .ico-nav{color:var(--gold-2)}
 .manual-pix-box{border:1px solid var(--border);border-radius:16px;padding:1rem;margin-top:1rem;text-align:center;background:var(--surface)}
 .manual-pix-box .field{text-align:left}
 .manual-pix-qr svg{width:220px;height:220px;max-width:100%}
+
+/* ---------- Demonstração 24h + copiloto ---------- */
+.demo-banner{position:sticky;top:76px;z-index:20}
+.nav-locked{opacity:.62}
+.demo-highlight{outline:3px solid var(--gold)!important;outline-offset:3px;border-radius:12px;transition:outline-color .2s}
+#demo-copilot-fab{position:fixed;right:18px;bottom:18px;z-index:90;display:inline-flex;align-items:center;gap:.5rem;border:1px solid var(--gold);border-radius:999px;padding:.85rem 1.1rem;background:linear-gradient(150deg,var(--gold-2),var(--gold));color:#1d1608;font-weight:900;box-shadow:0 18px 45px rgba(0,0,0,.45);cursor:pointer}
+#demo-copilot-fab:focus-visible,#demo-copilot-panel button:focus-visible,#demo-copilot-panel a:focus-visible,#demo-copilot-panel input:focus-visible{outline:3px solid var(--gold-2);outline-offset:2px}
+#demo-copilot-panel{position:fixed;right:18px;bottom:86px;z-index:91;width:min(430px,calc(100vw - 24px));max-height:min(78vh,820px);overflow:auto;border:1px solid var(--border);border-radius:22px;background:var(--bg-2);color:var(--cream);box-shadow:0 28px 80px rgba(0,0,0,.55);padding:1.1rem}
+.demo-copilot-head{display:flex;gap:1rem;align-items:flex-start;justify-content:space-between}
+.demo-copilot-head h3{margin:.25rem 0}
+.demo-progress{height:9px;border-radius:999px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:1rem}
+.demo-progress span{display:block;height:100%;background:linear-gradient(90deg,var(--gold),var(--gold-2));border-radius:999px}
+.demo-step{border:1px solid var(--border-soft);border-radius:16px;padding:1rem;margin-top:1rem;background:var(--surface)}
+.demo-step h4{margin:.35rem 0 .5rem}
+.demo-copilot-actions{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.9rem}
+.demo-copilot-actions .btn{flex:1;text-align:center;justify-content:center}
+.demo-checklist{margin-top:1rem;border:1px solid var(--border-soft);border-radius:14px;padding:.8rem 1rem}
+.demo-checklist ol{margin:.7rem 0 0 1.2rem;display:grid;gap:.35rem}
+.demo-checklist button{background:none;border:0;color:var(--cream);text-align:left;cursor:pointer;padding:.2rem}
+.demo-checklist li.done button{color:#b7dca6}
+.demo-questions{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:.7rem}
+.demo-questions button{border:1px solid var(--border);background:var(--surface);color:var(--cream);border-radius:999px;padding:.45rem .7rem;cursor:pointer}
+.demo-chat{max-height:240px;margin-top:1rem}
+.demo-copilot-form{display:flex;gap:.55rem;margin-top:.8rem}
+.demo-copilot-form input{flex:1;min-width:0}
+@media(max-width:640px){
+  #demo-copilot-fab{right:12px;bottom:12px;padding:.8rem 1rem}
+  #demo-copilot-panel{right:12px;left:12px;bottom:76px;width:auto;max-height:82vh}
+  .demo-banner{top:68px}
+}

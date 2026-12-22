@@ -481,6 +481,7 @@ function publicHeader(active) {
     '<a href="/#beneficios">Benefícios</a><a href="/#como-funciona">Como funciona</a>' +
     '<a href="/#planos">Planos</a><a href="/#faq">Dúvidas</a>' +
     '<a href="/entrar">Entrar</a>' +
+    '<a class="btn btn-ghost btn-sm" href="/cadastro?demo=1">Demonstração grátis 24h</a>' +
     '<a class="btn btn-gold btn-sm" href="/cadastro?plan=empresarial">Ativar meu cardápio</a></nav>' +
     '<button class="burger only-mobile" id="burger" aria-label="Abrir menu" aria-haspopup="true">' + icon('menu', 'ico-nav') + '</button>' +
     '</header>';
@@ -498,7 +499,8 @@ function bindPublicBurger() {
     '<a class="nav-item" href="/#faq">Dúvidas frequentes</a>' +
     '<div class="nav-sep"></div>' +
     '<a class="nav-item" href="/entrar">Entrar no painel</a>' +
-    '<a class="btn btn-gold btn-block" href="/cadastro?plan=empresarial" style="margin-top:.8rem">Ativar meu cardápio</a>');
+    '<a class="btn btn-ghost btn-block" href="/cadastro?demo=1" style="margin-top:.8rem">Acessar demonstração grátis 24h</a>' +
+    '<a class="btn btn-gold btn-block" href="/cadastro?plan=empresarial" style="margin-top:.6rem">Ativar meu cardápio</a>');
 }
 function publicFooter() {
   return '<footer class="footer"><div class="wrap" style="display:flex;flex-wrap:wrap;gap:1rem;justify-content:space-between">' +
@@ -529,9 +531,9 @@ async function viewSales() {
       '<div><p class="eyebrow">Cardápio digital para restaurantes</p>' +
       '<h1>Seu cardápio na mesa, <span style="color:var(--gold-2)">seus pedidos sob controle.</span></h1>' +
       '<p class="lead">QR Code na mesa, pedido direto no painel da cozinha, financeiro e indicadores — com a cara da sua marca, rápido no celular do cliente.</p>' +
-      '<div class="hero-cta"><a class="btn btn-gold" href="/cadastro?plan=empresarial">Ativar o Empresarial</a>' +
+      '<div class="hero-cta"><a class="btn btn-gold" href="/cadastro?demo=1">Acessar demonstração grátis 24h</a>' +
       '<a class="btn btn-ghost" href="#planos">Ver planos e preços</a></div>' +
-      '<p class="hero-note">Primeiros 30 dias de manutenção incluídos na ativação. Sem fidelidade escondida: você renova a manutenção mês a mês.</p></div>' +
+      '<p class="hero-note">Explore todo o plano Empresarial por 24 horas, sem cartão e com copiloto guiando você. Enterprise fica bloqueado na demonstração. Ao assinar, primeiros 30 dias de manutenção incluídos.</p></div>' +
       '<div class="phone-mock" aria-hidden="true"><div class="phone-screen">' +
         '<div class="phone-cover"><div><p class="eyebrow">Mesa 07</p><strong style="font-family:var(--font-display);font-size:1.35rem">Cantina da Praça</strong></div></div>' +
         '<div class="dish-row"><span class="dish-thumb">' + icon('pasta','ico-dish') + '</span><div style="flex:1"><strong>Tagliatelle ao sugo</strong><br><span class="muted small">Massa fresca da casa</span></div><strong style="color:var(--gold-2)">R$ 46</strong></div>' +
@@ -551,7 +553,7 @@ async function viewSales() {
     '<section class="section" id="como-funciona" style="background:var(--bg-2);border-block:1px solid var(--border-soft)"><div class="wrap">' +
       '<p class="eyebrow center">Como funciona</p><h2 class="center" style="margin:.6rem 0 2.4rem">Do cadastro ao primeiro pedido</h2>' +
       '<div class="grid grid-3 steps">' +
-        '<div class="step"><h3>Ative seu plano</h3><p class="muted">Cadastre o restaurante com logo, capa e cores da sua marca e pague a ativação. Os primeiros 30 dias de manutenção já estão incluídos.</p></div>' +
+        '<div class="step"><h3>Teste grátis por 24 horas</h3><p class="muted">Cadastre o restaurante, explore todo o Empresarial com dados editáveis e copiloto guiado, sem cartão. Depois assine para continuar sem perder nada.</p></div>' +
         '<div class="step"><h3>Monte o cardápio</h3><p class="muted">Categorias, pratos com foto ou vídeo, adicionais, promoções e mesas — ou comece com dados de demonstração e edite depois.</p></div>' +
         '<div class="step"><h3>Imprima os QR Codes</h3><p class="muted">Cada mesa ganha seu QR Code. O cliente pede pelo celular e você acompanha tudo no kanban, do novo ao entregue.</p></div>' +
       '</div></div></section>' +
@@ -569,6 +571,7 @@ async function viewSales() {
     '<section class="section faq" id="faq" style="background:var(--bg-2);border-top:1px solid var(--border-soft)"><div class="wrap" style="max-width:820px">' +
       '<p class="eyebrow center">Dúvidas frequentes</p><h2 class="center" style="margin:.6rem 0 2rem">Perguntas honestas, respostas diretas</h2>' +
       '<div class="grid">' +
+      faq('Como funciona a demonstração gratuita de 24 horas?', 'Você cadastra o restaurante sem cartão e explora todo o plano Empresarial por 24 horas exatas: cardápio público, QR de mesa, pedidos, Kanban, indicadores, financeiro, edição, mensagens e pagamentos simulados. Um copiloto dentro do app guia o tour e responde dúvidas. Agente no WhatsApp, domínio próprio, site e SEO são do Enterprise e ficam bloqueados. Ao terminar, a operação pausa, seus dados ficam preservados e você assina Empresarial ou Enterprise para continuar.') +
       faq('O cliente precisa baixar aplicativo?', 'Não. Ele escaneia o QR Code da mesa e o cardápio abre no navegador do celular, rápido e sem cadastro para pedir.') +
       faq('Como recebo os pedidos?', 'No painel, em um kanban: Novo → Aceito → Preparando → Pronto → Entregue. Você avança com um toque (ou arrastando) e o cliente acompanha o status pelo celular.') +
       faq('Como o cliente paga o pedido?', 'Nos dois planos, ao finalizar o cliente escolhe pagar online com Pix ou cartão pelo checkout da InfinitePay, pagar com Pix manual de qualquer banco ou pagar no balcão. No Pix manual, o cliente paga pela chave do restaurante e o pedido só marca pago depois que você confirma o recebimento no painel.') +
@@ -596,6 +599,10 @@ function planCard(plan, featured, missing) {
     '<ul>' + plan.features.map((f) => '<li>' + esc(f) + '</li>').join('') +
     missing.map((f) => '<li class="no">' + esc(f) + '</li>').join('') + '</ul>' +
     '<a class="btn ' + (featured ? 'btn-gold' : 'btn-ghost') + ' btn-block" href="/cadastro?plan=' + esc(plan.id) + '">Ativar o ' + esc(plan.name) + '</a>' +
+    (plan.id === 'empresarial'
+      ? '<a class="btn btn-gold btn-block" href="/cadastro?demo=1" style="margin-top:.6rem">Acessar demonstração grátis 24h</a>' +
+        '<p class="muted small center" style="margin-top:.6rem">Sem cartão · todo o Empresarial · copiloto guiado</p>'
+      : '') +
     '</article>';
 }
 function faq(q, a) {
@@ -608,17 +615,24 @@ function faq(q, a) {
 async function viewRegister() {
   resetBrand();
   const params = new URLSearchParams(location.search);
-  let planId = params.get('plan') === 'enterprise' ? 'enterprise' : 'empresarial';
+  const demoMode = params.get('demo') === '1' || params.get('demo') === 'true';
+  let planId = demoMode ? 'empresarial' : params.get('plan') === 'enterprise' ? 'enterprise' : 'empresarial';
   let plans = PLAN_FALLBACK;
   try { plans = normalizePlans(await api('/api/plans')); } catch (e) { /* fallback */ }
-  document.title = 'Ativar cardápio — Arante Softwares';
+  document.title = demoMode ? 'Demonstração grátis 24h — Arante Softwares' : 'Ativar cardápio — Arante Softwares';
   app.innerHTML = publicHeader() + '<main class="auth-shell">' +
-    '<p class="eyebrow">Ativação</p><h2 style="margin:.4rem 0 .4rem">Cadastre seu restaurante</h2>' +
-    '<p class="muted" style="margin-bottom:1.6rem">Você paga a ativação logo depois do cadastro. Primeiros 30 dias de manutenção incluídos.</p>' +
-    '<div class="seg" role="tablist" aria-label="Escolha o plano" id="plan-seg" style="margin-bottom:1.4rem">' +
-      plans.map((p) => '<button type="button" data-plan="' + esc(p.id) + '" class="' + (p.id === planId ? 'active' : '') + '">' +
-        esc(p.name) + '<br><span class="small">' + money(p.activation) + ' + ' + money(p.monthly) + '/mês</span></button>').join('') +
-    '</div><div id="form-error"></div>' +
+    '<p class="eyebrow">' + (demoMode ? 'Demonstração gratuita · Empresarial' : 'Ativação') + '</p>' +
+    '<h2 style="margin:.4rem 0 .4rem">' + (demoMode ? 'Explore grátis por 24 horas' : 'Cadastre seu restaurante') + '</h2>' +
+    '<p class="muted" style="margin-bottom:1.6rem">' + (demoMode
+      ? 'Sem cartão e sem pagamento. Você entra com cardápio de exemplo editável, pedidos e pagamentos simulados e um copiloto guiando cada função. Enterprise fica bloqueado. Uma demonstração por e-mail/restaurante.'
+      : 'Você paga a ativação logo depois do cadastro. Primeiros 30 dias de manutenção incluídos.') + '</p>' +
+    (demoMode
+      ? '<div class="alert alert-info" role="status"><strong>24 horas exatas</strong> a partir do cadastro. Ao terminar, pedidos e operação pausam, seus dados ficam preservados e você assina para continuar.</div>'
+      : '<div class="seg" role="tablist" aria-label="Escolha o plano" id="plan-seg" style="margin-bottom:1.4rem">' +
+        plans.map((p) => '<button type="button" data-plan="' + esc(p.id) + '" class="' + (p.id === planId ? 'active' : '') + '">' +
+          esc(p.name) + '<br><span class="small">' + money(p.activation) + ' + ' + money(p.monthly) + '/mês</span></button>').join('') +
+        '</div>') +
+    '<div id="form-error"></div>' +
     '<form id="register-form" class="card card-gold" novalidate>' +
       '<div class="form-row">' +
         field('Nome do restaurante *', '<input name="restaurantName" required maxlength="90" autocomplete="organization" placeholder="Ex.: Cantina da Praça">') +
@@ -641,7 +655,8 @@ async function viewRegister() {
         field('Cor da marca', '<input name="brandColor" type="color" value="#c9a45c">') +
         field('Cor de destaque', '<input name="accentColor" type="color" value="#e3c47f">') +
       '</div>' +
-      '<button class="btn btn-gold btn-block" type="submit" id="register-btn">Criar conta e ir para o pagamento</button>' +
+      '<button class="btn btn-gold btn-block" type="submit" id="register-btn">' +
+        (demoMode ? 'Acessar demonstração grátis 24h' : 'Criar conta e ir para o pagamento') + '</button>' +
       '<p class="muted small center" style="margin-top:1rem">Já tem conta? <a href="/entrar">Entrar</a></p>' +
     '</form></main>' + publicFooter();
   bindPublicBurger();
@@ -668,7 +683,7 @@ async function viewRegister() {
     e.preventDefault();
     const fd = new FormData(form);
     const body = {
-      plan: planId,
+      plan: planId, demo: demoMode, intent: demoMode ? 'demo' : undefined,
       restaurantName: String(fd.get('restaurantName') || '').trim(),
       slug: slugify(fd.get('slug')),
       ownerName: String(fd.get('ownerName') || '').trim(),
@@ -693,7 +708,12 @@ async function viewRegister() {
       const data = await api('/api/register', { method: 'POST', body: body });
       const codes = asArray(data, ['recoveryCodes', 'codes']);
       session.me = data && (data.user || data.me || data);
-      viewRecoveryCodes(codes, () => viewPendingPayment(planById(plans, planId)));
+      if (demoMode) {
+        try { sessionStorage.setItem('arante-demo-copilot-open', '1'); } catch (e) { /* segue */ }
+        viewRecoveryCodes(codes, () => { location.href = '/painel#inicio'; }, 'Entrar na demonstração');
+      } else {
+        viewRecoveryCodes(codes, () => viewPendingPayment(planById(plans, planId)));
+      }
     } catch (err) {
       showError($('#form-error'), err);
       setBusy(btn, false);
@@ -704,7 +724,7 @@ function field(label, control, hint) {
   return '<label class="field"><span>' + esc(label) +
     (hint ? ' <span class="hint">' + hint + '</span>' : '') + '</span>' + control + '</label>';
 }
-function viewRecoveryCodes(codes, next) {
+function viewRecoveryCodes(codes, next, nextLabel) {
   document.title = 'Códigos de recuperação — Arante Softwares';
   app.innerHTML = publicHeader() + '<main class="auth-shell"><div class="card card-gold">' +
     '<p class="eyebrow">Guarde agora</p><h2 style="margin:.4rem 0">Seus códigos de recuperação</h2>' +
@@ -715,7 +735,7 @@ function viewRecoveryCodes(codes, next) {
         '<button class="btn btn-ghost" id="download-codes">Baixar arquivo</button></div>'
       : '<div class="alert alert-info">A conta foi criada. Gere seus códigos de recuperação depois, em Ajustes do painel.</div>') +
     '<label class="check" style="margin-top:1.2rem"><input type="checkbox" id="saved-codes"><span>Salvei meus códigos em lugar seguro.</span></label>' +
-    '<button class="btn btn-gold btn-block" id="codes-next" disabled>Continuar para o pagamento</button>' +
+    '<button class="btn btn-gold btn-block" id="codes-next" disabled>' + esc(nextLabel || 'Continuar para o pagamento') + '</button>' +
     '</div></main>' + publicFooter();
   bindPublicBurger();
   const plain = codes.map((c) => (typeof c === 'string' ? c : (c.code || ''))).join('\n');
@@ -944,6 +964,183 @@ function orderPlace(order) {
   return type ? type : 'Balcão';
 }
 
+/* ---------- demonstração 24h + copiloto ---------- */
+function demoTrialData() {
+  const sub = subscriptionData();
+  return sub.demoTrial || sub.demo || meRestaurant().demoTrial || null;
+}
+function demoTrialActive() {
+  const d = demoTrialData();
+  return Boolean(d && (d.active || d.status === 'active'));
+}
+function demoTrialExpired() {
+  const d = demoTrialData();
+  return Boolean(d && (d.expired || d.status === 'expired'));
+}
+function demoCountdownText() {
+  const d = demoTrialData();
+  if (!d || !d.endsAt) return '';
+  const ms = Math.max(0, Date.parse(d.endsAt) - Date.now());
+  const totalSec = Math.floor(ms / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const sec = totalSec % 60;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+}
+let demoCopilotState = null;
+let demoCopilotStep = 0;
+function removeDemoCopilot() {
+  const old = $('#demo-copilot-root');
+  if (old) old.remove();
+  document.body.classList.remove('demo-copilot-open');
+}
+async function mountDemoCopilot(autoOpen) {
+  removeDemoCopilot();
+  if (!demoTrialActive() && !demoTrialExpired()) return;
+  let data;
+  try { data = await api('/api/demo-copilot'); } catch (e) { return; }
+  demoCopilotState = data.copilot || data;
+  const root = document.createElement('div');
+  root.id = 'demo-copilot-root';
+  root.innerHTML =
+    '<button type="button" id="demo-copilot-fab" aria-haspopup="dialog" aria-expanded="false">' +
+      icon('agent', 'ico-nav') + '<span>Copiloto</span></button>' +
+    '<section id="demo-copilot-panel" role="dialog" aria-modal="false" aria-label="Copiloto da demonstração" hidden></section>';
+  document.body.appendChild(root);
+  const panel = $('#demo-copilot-panel', root);
+  const fab = $('#demo-copilot-fab', root);
+  const render = () => {
+    const c = demoCopilotState || {};
+    const steps = c.steps || [];
+    const step = steps[Math.min(demoCopilotStep, Math.max(0, steps.length - 1))] || {};
+    const progress = c.progress || { completed: 0, total: steps.length, percent: 0 };
+    panel.innerHTML =
+      '<div class="demo-copilot-head"><div><p class="eyebrow">Copiloto da demonstração</p>' +
+      '<h3>' + (demoTrialExpired() ? 'Demonstração encerrada' : 'Explore o Empresarial guiado') + '</h3>' +
+      '<p class="muted small">' + (demoTrialExpired()
+        ? 'Seus dados estão preservados. Assine para continuar.'
+        : 'Restam <strong id="demo-copilot-countdown">' + esc(demoCountdownText()) + '</strong> · ' +
+          progress.completed + '/' + progress.total + ' etapas') + '</p></div>' +
+      '<button type="button" class="icon-btn" id="demo-copilot-close" aria-label="Fechar copiloto">' + icon('close') + '</button></div>' +
+      '<div class="demo-progress" aria-label="Progresso do tour"><span style="width:' + progress.percent + '%"></span></div>' +
+      (demoTrialExpired()
+        ? '<p class="muted" style="margin-top:1rem">A operação e os pedidos pausaram ao fim das 24 horas. Você continua no login para assinar Empresarial ou Enterprise e falar com suporte, sem perder cardápio, mesas, fotos ou configurações.</p>'
+        : '<article class="demo-step"><p class="eyebrow">Etapa ' + (demoCopilotStep + 1) + ' de ' + steps.length + '</p>' +
+          '<h4>' + esc(step.title || '') + '</h4><p class="muted">' + esc(step.text || '') + '</p>' +
+          '<label class="check" style="margin-top:.8rem"><input type="checkbox" id="demo-step-done" ' +
+            (step.done ? 'checked' : '') + '><span>Marcar etapa como concluída</span></label>' +
+          '<div class="demo-copilot-actions">' +
+            '<button type="button" class="btn btn-ghost btn-sm" id="demo-step-prev" ' + (demoCopilotStep === 0 ? 'disabled' : '') + '>Anterior</button>' +
+            '<button type="button" class="btn btn-gold btn-sm" id="demo-step-go">Ir para esta função</button>' +
+            '<button type="button" class="btn btn-ghost btn-sm" id="demo-step-next" ' +
+              (demoCopilotStep >= steps.length - 1 ? 'disabled' : '') + '>Próxima</button>' +
+          '</div></article>' +
+          '<details class="demo-checklist"><summary>Checklist da demonstração</summary><ol>' +
+            steps.map((x, i) => '<li class="' + (x.done ? 'done' : '') + '">' +
+              '<button type="button" data-demo-step="' + i + '">' + (x.done ? icon('check','ico-inline') + ' ' : '') + esc(x.title) + '</button></li>').join('') +
+          '</ol></details>') +
+      '<h4 style="margin-top:1rem">Perguntas rápidas</h4><div class="demo-questions">' +
+        (c.questions || []).map((q) => '<button type="button" data-demo-question="' + esc(q.id) + '">' + esc(q.question) + '</button>').join('') +
+      '</div><div class="chat-box demo-chat" id="demo-copilot-chat" aria-live="polite">' +
+        '<div class="chat-msg">Oi! Eu explico cada função do Empresarial e te levo até a tela certa. Pergunte ou siga o tour.</div></div>' +
+      '<form id="demo-copilot-form" class="demo-copilot-form">' +
+        '<input id="demo-copilot-input" maxlength="500" placeholder="Pergunte ao copiloto…" aria-label="Pergunte ao copiloto" autocomplete="off">' +
+        '<button class="btn btn-gold" type="submit">Perguntar</button></form>' +
+      '<div class="demo-copilot-actions" style="margin-top:1rem">' +
+        '<a class="btn btn-gold" href="/painel#planos" id="demo-copilot-subscribe">Assinar e continuar</a>' +
+        (c.support && c.support.whatsappLink
+          ? '<a class="btn btn-ghost" target="_blank" rel="noopener" href="' + esc(c.support.whatsappLink) + '">Suporte no WhatsApp</a>' : '') +
+      '</div>';
+    $('#demo-copilot-close', panel).onclick = () => setOpen(false);
+    const prev = $('#demo-step-prev', panel);
+    if (prev) prev.onclick = () => { demoCopilotStep = Math.max(0, demoCopilotStep - 1); render(); };
+    const next = $('#demo-step-next', panel);
+    if (next) next.onclick = () => { demoCopilotStep = Math.min(steps.length - 1, demoCopilotStep + 1); render(); };
+    const go = $('#demo-step-go', panel);
+    if (go) go.onclick = () => goToDemoStep(step);
+    const done = $('#demo-step-done', panel);
+    if (done) done.onchange = async () => {
+      try {
+        const updated = await api('/api/demo-copilot/progress', {
+          method: 'POST', body: { stepId: step.id, done: done.checked }
+        });
+        demoCopilotState = updated.copilot || updated;
+        render();
+      } catch (e) { toast(e.message, true); }
+    };
+    $$('[data-demo-step]', panel).forEach((b) => b.onclick = () => {
+      demoCopilotStep = Number(b.dataset.demoStep) || 0;
+      render();
+    });
+    $$('[data-demo-question]', panel).forEach((b) => b.onclick = () => askDemoCopilot(b.dataset.demoQuestion, b.textContent));
+    $('#demo-copilot-form', panel).onsubmit = (e) => {
+      e.preventDefault();
+      const input = $('#demo-copilot-input', panel);
+      const question = input.value.trim();
+      if (!question) return;
+      input.value = '';
+      askDemoCopilot(question, question);
+    };
+    const subscribe = $('#demo-copilot-subscribe', panel);
+    if (subscribe) subscribe.onclick = () => setOpen(false);
+  };
+  const setOpen = (open) => {
+    panel.hidden = !open;
+    fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('demo-copilot-open', open);
+    if (open) {
+      render();
+      const close = $('#demo-copilot-close', panel);
+      if (close) close.focus();
+    } else {
+      fab.focus();
+    }
+  };
+  fab.onclick = () => setOpen(panel.hidden);
+  render();
+  let shouldOpen = autoOpen;
+  try {
+    if (sessionStorage.getItem('arante-demo-copilot-open') === '1') {
+      shouldOpen = true;
+      sessionStorage.removeItem('arante-demo-copilot-open');
+    }
+  } catch (e) { /* segue */ }
+  if (shouldOpen && demoTrialActive()) setOpen(true);
+}
+function goToDemoStep(step) {
+  if (!step) return;
+  if (step.tab && location.hash !== '#' + step.tab) location.hash = '#' + step.tab;
+  setTimeout(() => {
+    const target = step.target ? $(step.target) : null;
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    target.classList.add('demo-highlight');
+    setTimeout(() => target.classList.remove('demo-highlight'), 2600);
+  }, 450);
+}
+async function askDemoCopilot(question, label) {
+  const chat = $('#demo-copilot-chat');
+  if (!chat) return;
+  const add = (text, mine) => {
+    const div = document.createElement('div');
+    div.className = 'chat-msg' + (mine ? ' me' : '');
+    div.textContent = text;
+    chat.appendChild(div);
+    chat.scrollTop = chat.scrollHeight;
+    return div;
+  };
+  add(label || question, true);
+  const typing = add('Pensando…', false);
+  try {
+    const data = await api('/api/demo-copilot/ask', { method: 'POST', body: { question: question } });
+    typing.textContent = data.answer || 'Não consegui responder agora.';
+    if (data.copilot) demoCopilotState = data.copilot;
+  } catch (e) {
+    typing.textContent = e.message;
+  }
+  chat.scrollTop = chat.scrollHeight;
+}
+
 async function viewPanel() {
   loading();
   try {
@@ -961,9 +1158,12 @@ async function viewPanel() {
   document.title = name + ' — Painel | Arante Softwares';
   const navItems = (active, cls) => PANEL_TABS.map((t) => {
     const locked = t[3] === 'enterprise' && !isEnterprise();
-    return '<a href="/painel#' + t[0] + '" data-tab="' + t[0] + '" class="' + (cls || '') + (t[0] === active ? ' active' : '') + '">' +
+    const expiredLocked = demoTrialExpired() && t[0] !== 'planos';
+    return '<a href="/painel#' + t[0] + '" data-tab="' + t[0] + '" class="' + (cls || '') + (t[0] === active ? ' active' : '') +
+      (expiredLocked ? ' nav-locked' : '') + '" ' + (expiredLocked ? 'aria-disabled="true"' : '') + '>' +
       icon(t[1], 'ico-nav') + esc(t[2]) +
-      (locked ? '<span class="lock">' + icon('lock','ico-inline') + 'Enterprise</span>' : '') + '</a>';
+      (locked ? '<span class="lock">' + icon('lock','ico-inline') + 'Enterprise</span>' : '') +
+      (expiredLocked ? '<span class="lock">' + icon('lock','ico-inline') + 'Assine</span>' : '') + '</a>';
   }).join('');
   const subStatus = planStatus();
   const maintStatus = String(subscriptionData().maintenanceStatus || '').toLowerCase();
@@ -983,11 +1183,18 @@ async function viewPanel() {
       '<div class="nav-sep" style="border-top:1px solid var(--border-soft);margin:.7rem 0"></div>' +
       '<button id="logout-btn-2">' + icon('logout','ico-nav') + 'Sair</button></nav>' +
       '<main class="panel-main" id="panel-main">' +
-        (pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> ' +
-          ((rest.settings && rest.settings.demoMode)
-            ? 'Modo demonstração ligado: você já pode provar o pedido completo, com pedidos marcados como demonstração. Pague a ativação para vender de verdade. '
-            : 'Conclua o pagamento para liberar todos os recursos, ou carregue a demonstração em Ajustes para provar o fluxo. ') +
-          '<button class="btn btn-gold btn-sm" id="pay-now" style="margin-left:.5rem">Pagar ativação</button></div>' : '') +
+        (demoTrialActive()
+          ? '<div class="alert alert-info demo-banner" role="status"><strong>Demonstração gratuita do Empresarial ativa.</strong> ' +
+            'Restam <strong id="demo-countdown">' + esc(demoCountdownText()) + '</strong>. Explore cardápio, QR, pedidos, Kanban, financeiro, mensagens e pagamentos simulados. ' +
+            'Enterprise fica bloqueado. <button class="btn btn-gold btn-sm" id="demo-open-copilot" style="margin-left:.5rem">Abrir copiloto</button> ' +
+            '<a class="btn btn-ghost btn-sm" href="/painel#planos">Assinar e continuar</a></div>'
+          : demoTrialExpired()
+            ? '<div class="alert alert-error demo-banner" role="alert"><strong>Sua demonstração de 24 horas terminou.</strong> ' +
+              'Operação e pedidos estão pausados, mas seus dados estão preservados. Assine Empresarial ou Enterprise para continuar. ' +
+              '<a class="btn btn-gold btn-sm" href="/painel#planos" style="margin-left:.5rem">Ver planos e assinar</a></div>'
+            : pending ? '<div class="alert alert-info"><strong>Ativação pendente.</strong> ' +
+              'Conclua o pagamento para liberar todos os recursos. ' +
+              '<button class="btn btn-gold btn-sm" id="pay-now" style="margin-left:.5rem">Pagar ativação</button></div>' : '') +
         (overdue ? '<div class="alert alert-error"><strong>Manutenção vencida.</strong> Site, agente e pagamento online ficam pausados até renovar. ' +
           '<button class="btn btn-gold btn-sm" id="renew-now" style="margin-left:.5rem">Renovar manutenção</button></div>' : '') +
         '<div id="tab-content"></div>' +
@@ -1012,7 +1219,24 @@ async function viewPanel() {
     if (e.target.id === 'drawer-logout') { closeDrawer(); doLogout(); }
   });
   window.onhashchange = () => { if (location.pathname.startsWith('/painel')) renderTab(); };
+  if (demoTrialExpired() && currentTab() !== 'planos') history.replaceState(null, '', '/painel#planos');
   renderTab();
+  mountDemoCopilot(false);
+  const openCopilot = $('#demo-open-copilot');
+  if (openCopilot) openCopilot.onclick = () => {
+    const fab = $('#demo-copilot-fab');
+    if (fab) fab.click();
+  };
+  if (demoTrialActive()) {
+    const tick = () => {
+      const text = demoCountdownText();
+      const a = $('#demo-countdown'); if (a) a.textContent = text;
+      const b = $('#demo-copilot-countdown'); if (b) b.textContent = text;
+      if (text === '00:00:00') location.reload();
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
 }
 function currentTab() {
   const tab = (location.hash || '#inicio').slice(1);
@@ -1020,7 +1244,12 @@ function currentTab() {
 }
 function renderTab() {
   closeDrawer();
-  const tab = currentTab();
+  let tab = currentTab();
+  if (demoTrialExpired() && tab !== 'planos') {
+    tab = 'planos';
+    history.replaceState(null, '', '/painel#planos');
+    toast('Demonstração encerrada. Assine um plano para continuar sem perder seus dados.', true);
+  }
   $$('#panel-side a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   const box = $('#tab-content');
   if (!box) return;
@@ -2054,8 +2283,12 @@ async function tabPlans(box) {
   const maintStatus = String(sub.maintenanceStatus || '').toLowerCase();
   const pending = status === 'pending';
   const overdue = status === 'active' && maintStatus === 'expired';
-  const statusBadge = pending
-    ? '<span class="badge badge-warn">Aguardando ativação</span>'
+  const statusBadge = demoTrialActive()
+    ? '<span class="badge badge-ok">Demonstração ativa · ' + esc(demoCountdownText()) + '</span>'
+    : demoTrialExpired()
+      ? '<span class="badge badge-danger">Demonstração encerrada</span>'
+      : pending
+        ? '<span class="badge badge-warn">Aguardando ativação</span>'
     : overdue
       ? '<span class="badge badge-danger">Manutenção vencida</span>'
       : status === 'active'
@@ -2074,9 +2307,13 @@ async function tabPlans(box) {
       '<div style="margin-right:auto"><p class="eyebrow">' + (pending ? 'Plano escolhido' : 'Plano atual') + '</p>' +
       '<h3 style="font-size:1.7rem">' + esc(current.name) + '</h3>' +
       '<p class="muted">' + money(current.activation) + ' ativação · ' + money(current.monthly) + '/mês de manutenção</p>' +
-      '<p class="muted">' + (pending
-        ? 'Ative para liberar pedidos pelo cardápio. Os primeiros 30 dias de manutenção estão incluídos na ativação.'
-        : 'Vencimento da manutenção: <strong style="color:var(--cream)">' + fmtDate(dueAt) + '</strong>') + '</p></div>' +
+      '<p class="muted">' + (demoTrialActive()
+        ? 'Você está explorando o Empresarial grátis. Assine quando quiser continuar sem perder cardápio, mesas, fotos e configurações.'
+        : demoTrialExpired()
+          ? 'As 24 horas terminaram e a operação pausou. Seus dados estão preservados: pague a ativação para reabrir tudo.'
+          : pending
+            ? 'Ative para liberar pedidos pelo cardápio. Os primeiros 30 dias de manutenção estão incluídos na ativação.'
+            : 'Vencimento da manutenção: <strong style="color:var(--cream)">' + fmtDate(dueAt) + '</strong>') + '</p></div>' +
       '<div>' + statusBadge + '</div></div>' +
       '<div style="display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.3rem">' + mainButton +
         (!isEnterprise() ? '<button class="btn btn-ghost" data-upgrade>' +
@@ -2161,7 +2398,7 @@ async function tabSettings(box) {
       '<label class="check"><input type="checkbox" name="acceptPickup" ' + (cfg.acceptPickup !== false ? 'checked' : '') + '><span>Aceitar retirada no balcão</span></label>' +
       '<label class="check"><input type="checkbox" name="acceptDelivery" ' + (cfg.acceptDelivery ? 'checked' : '') + '><span>Aceitar delivery</span></label>' +
       '<label class="check"><input type="checkbox" name="open" ' + (cfg.acceptOrders !== false && cfg.open !== false && cfg.isOpen !== false ? 'checked' : '') + '><span>Restaurante aberto para pedidos agora</span></label>' +
-      '<label class="check"><input type="checkbox" name="demoMode" ' + (settingsObj.demoMode ? 'checked' : '') + '><span>Modo demonstração (provar pedido completo antes da ativação; pedidos marcados como demonstração)</span></label>' +
+      '<label class="check"><input type="checkbox" name="demoMode" ' + (settingsObj.demoMode ? 'checked' : '') + '><span>Demonstração gratuita do Empresarial por 24 horas (uma por e-mail/restaurante; pagamentos simulados)</span></label>' +
       '<div class="form-row" style="margin-top:.8rem">' +
         field('Taxa de entrega (R$)', '<input name="deliveryFee" type="number" step="0.01" min="0" value="' + esc(cents(cfg.deliveryFeeCents) !== null ? cents(cfg.deliveryFeeCents) : num(cfg.deliveryFee)) + '">') +
         field('Pedido mínimo (R$)', '<input name="minOrder" type="number" step="0.01" min="0" value="' + esc(cents(cfg.minOrderCents) !== null ? cents(cfg.minOrderCents) : num(cfg.minOrder)) + '">') +
@@ -2219,7 +2456,7 @@ async function tabSettings(box) {
     '</section>' +
     '<button class="btn btn-gold btn-block" type="submit" style="margin-top:1.2rem">Salvar ajustes</button></form>' +
     '<section class="card" style="margin-top:1.1rem"><h3>Começar rápido</h3>' +
-      '<p class="muted" style="margin:.5rem 0 1rem">Cria categorias, produtos e mesas de demonstração para você ver o cardápio funcionando e editar por cima.</p>' +
+      '<p class="muted" style="margin:.5rem 0 1rem">Dados de exemplo editáveis da demonstração de 24 horas: categorias, produtos, mesas, promoção e pedidos marcados como demonstração.</p>' +
       '<button class="btn btn-ghost" id="seed-btn">Criar dados de demonstração</button></section>' +
     '<section class="card" style="margin-top:1.1rem"><h3>Segurança</h3>' +
       '<p class="muted" style="margin:.5rem 0 1rem">Gere novos códigos de recuperação. Os antigos param de funcionar.</p>' +
@@ -2409,7 +2646,7 @@ async function viewPublicMenu(slug) {
           (minOrder ? ' <span class="badge">Mínimo ' + money(minOrder) + '</span>' : '') + '</p>' +
       '</div></section>' +
     (demoMode ? '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
-      '<div class="alert alert-info" role="status"><strong>Modo demonstração:</strong> faça o pedido completo para testar — ele fica marcado como demonstração.</div></div>' : '') +
+      '<div class="alert alert-info" role="status"><strong>Demonstração gratuita do Empresarial:</strong> faça o pedido completo para testar — ele fica marcado como demonstração e os pagamentos são simulados, sem dinheiro real.</div></div>' : '') +
     (pausedMessage ? '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
       '<div class="alert alert-info" role="status">' + esc(pausedMessage) + '</div></div>' : '') +
     '<div style="width:min(980px,100% - 2.5rem);margin:1.1rem auto 0">' +
@@ -2574,16 +2811,20 @@ async function viewPublicMenu(slug) {
       '<fieldset class="payment-choice"><legend>Como você quer pagar?</legend>' +
         (canOnline
           ? '<label class="payment-option"><input type="radio" name="paymentMethod" value="online"' + (paymentMethod === 'online' ? ' checked' : '') + '>' +
-            '<span><strong>' + icon('pix','ico-inline') + ' Pagar online</strong>' +
-            '<small>Pix ou cartão no checkout seguro da InfinitePay. Confirmação automática após o pagamento.</small></span></label>'
+            '<span><strong>' + icon('pix','ico-inline') + ' Pagar online' + (payOpts.onlineSimulated ? ' (simulado)' : '') + '</strong>' +
+            '<small>' + (payOpts.onlineSimulated
+              ? 'Demonstração: confirma sem cobrar dinheiro real.'
+              : 'Pix ou cartão no checkout seguro da InfinitePay. Confirmação automática após o pagamento.') + '</small></span></label>'
           : '<div class="payment-option payment-option-disabled" aria-disabled="true">' +
             '<span><strong>' + icon('pix','ico-inline') + ' Pagar online indisponível</strong>' +
             '<small>' + esc(payOpts.onlineAutomaticReason || 'O restaurante ainda não configurou o checkout automático.') + '</small></span></div>') +
         (canManualPix
           ? '<label class="payment-option"><input type="radio" name="paymentMethod" value="pix_manual"' + (paymentMethod === 'pix_manual' ? ' checked' : '') + '>' +
-            '<span><strong>' + icon('qr','ico-inline') + ' Pagar com Pix manual</strong>' +
-            '<small>QR Code e Pix copia e cola de qualquer banco' + (payOpts.manualPixBank ? ' (' + esc(payOpts.manualPixBank) + ')' : '') +
-            '. Depois de pagar, clique em “Já paguei” e o restaurante confirma o recebimento.</small></span></label>'
+            '<span><strong>' + icon('qr','ico-inline') + ' Pagar com Pix manual' + (payOpts.manualPixSimulated ? ' (simulado)' : '') + '</strong>' +
+            '<small>' + (payOpts.manualPixSimulated
+              ? 'Demonstração: não pague o QR/copia e cola. Clique em “Já paguei” e confirme no Kanban para testar.'
+              : 'QR Code e Pix copia e cola de qualquer banco' + (payOpts.manualPixBank ? ' (' + esc(payOpts.manualPixBank) + ')' : '') +
+                '. Depois de pagar, clique em “Já paguei” e o restaurante confirma o recebimento.') + '</small></span></label>'
           : '') +
         '<label class="payment-option"><input type="radio" name="paymentMethod" value="balcao"' +
           (paymentMethod === 'balcao' ? ' checked' : '') + '>' +
@@ -2645,9 +2886,13 @@ async function viewPublicMenu(slug) {
       const help = $('#payment-help', m);
       const btn = $('#send-order', m);
       if (help) help.textContent = paymentMethod === 'online'
-        ? 'Ao finalizar, abrimos o checkout para pagar com Pix ou cartão. Se não concluir, o pedido fica aguardando pagamento e você pode tentar de novo ou trocar a forma de pagamento.'
+        ? (payOpts.onlineSimulated
+          ? 'Demonstração: ao finalizar, o pagamento online é simulado e confirmado sem cobrar dinheiro real.'
+          : 'Ao finalizar, abrimos o checkout para pagar com Pix ou cartão. Se não concluir, o pedido fica aguardando pagamento e você pode tentar de novo ou trocar a forma de pagamento.')
         : paymentMethod === 'pix_manual'
-          ? 'Ao finalizar, mostramos o QR Code e o Pix copia e cola. Pague no app do seu banco, clique em “Já paguei” e aguarde o restaurante confirmar.'
+          ? (payOpts.manualPixSimulated
+            ? 'Demonstração: mostramos o Pix simulado. Não pague de verdade; clique em “Já paguei” e confirme no Kanban.'
+            : 'Ao finalizar, mostramos o QR Code e o Pix copia e cola. Pague no app do seu banco, clique em “Já paguei” e aguarde o restaurante confirmar.')
           : 'Ao finalizar, seu pedido vai direto para a cozinha e você paga no balcão.';
       if (btn) btn.textContent = 'Finalizar pedido · ' + money(totals().total);
     };
@@ -2721,6 +2966,12 @@ async function viewPublicMenu(slug) {
               encodeURIComponent(code) + '/pay', { method: 'POST', body: { token: token } });
             const url = pick(pay || {}, ['checkoutUrl', 'url', 'paymentUrl'], '');
             if (url && safeUrl(url)) { location.href = url; return; }
+            if (pay && pay.simulated) {
+              closeModal();
+              toast('Pagamento online simulado confirmado. Nenhum dinheiro real foi cobrado.');
+              viewTracking(slug, code, token, pub);
+              return;
+            }
             throw new Error('O checkout não abriu agora.');
           } catch (payErr) {
             closeModal();
@@ -2730,7 +2981,9 @@ async function viewPublicMenu(slug) {
           }
         }
         closeModal();
-        toast(paymentMethod === 'pix_manual' ? 'Pedido criado. Pague o Pix e clique em “Já paguei”.' : 'Pedido enviado! Pague no balcão.');
+        toast(paymentMethod === 'pix_manual'
+          ? (payOpts.manualPixSimulated ? 'Pedido criado. Pix simulado: não pague, clique em “Já paguei”.' : 'Pedido criado. Pague o Pix e clique em “Já paguei”.')
+          : 'Pedido enviado! Pague no balcão.');
         viewTracking(slug, code, token, pub);
       } catch (err) {
         showError($('#checkout-error', m), err);
@@ -2849,7 +3102,7 @@ function viewTracking(slug, code, token, pub) {
         (awaitingOnline ? '<div class="alert alert-info" role="status" style="margin-top:1rem">Seu pedido está aguardando o pagamento online. ' +
           'Você pode tentar de novo ou trocar a forma de pagamento, sem perder o pedido.</div>' : '') +
         (manualPending && manual ? '<section class="manual-pix-box" aria-label="Pagamento Pix manual">' +
-          '<h3>Pague com Pix</h3>' +
+          '<h3>' + (manual.simulated ? 'Pix manual simulado — não pague' : 'Pague com Pix') + '</h3>' +
           '<p class="muted">Valor exato: <strong>' + money(orderTotal(order)) + '</strong> · Recebedor: ' +
             esc(manual.receiverName || '') + (manual.bank ? ' · ' + esc(manual.bank) : '') + '</p>' +
           (manual.qrSvg && String(manual.qrSvg).startsWith('<svg')
@@ -2862,7 +3115,9 @@ function viewTracking(slug, code, token, pub) {
             (manual.expiresAt ? ' · Válido até ' + esc(fmtDateTime(manual.expiresAt)) : '') + '</p>' +
           (order.paymentStatus === 'aguardando_confirmacao_pix'
             ? '<div class="alert alert-info" role="status">Você avisou que pagou. Aguarde o restaurante confirmar o recebimento — o pedido só marca pago depois dessa confirmação.</div>'
-            : '<p class="muted small">Depois de pagar no app do seu banco, clique em “Já paguei”.</p>') +
+            : '<p class="muted small">' + (manual.simulated
+              ? 'Demonstração: clique em “Já paguei” e confirme no Kanban. Nenhum dinheiro real deve ser enviado.'
+              : 'Depois de pagar no app do seu banco, clique em “Já paguei”.') + '</p>') +
           '</section>' : '') +
         (manualProblem ? '<div class="alert alert-error" role="alert" style="margin-top:1rem">' +
           (order.paymentStatus === 'expirado_pix'
@@ -2898,6 +3153,11 @@ function viewTracking(slug, code, token, pub) {
             encodeURIComponent(code) + '/pay', { method: 'POST', body: { token: token } });
           const url = pick(pay || {}, ['checkoutUrl', 'url', 'paymentUrl'], '');
           if (url && safeUrl(url)) { location.href = url; return; }
+          if (pay && pay.simulated) {
+            toast('Pagamento online simulado confirmado. Nenhum dinheiro real foi cobrado.');
+            load();
+            return;
+          }
           toast('O link de pagamento não veio. Tente de novo ou pague no restaurante.', true);
         } catch (e) { toast(e.message, true); }
         setBusy(payBtn, false);
