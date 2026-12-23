@@ -7,7 +7,7 @@
     "vite": "^8.4.5",
     "@vitejs/plugin-react": "^6.4.0"
   },
-  "description": "Arante Softweres — Cardápios Inteligentes: cardápio digital com QR Code, pedidos, painel, financeiro e agente (Enterprise). React + Vite, Netlify Functions + Neon Postgres, checkout InfinitePay sem chave API.",
+  "description": "Arante Softweres — Cardápios Inteligentes: cardápio digital instalável (PWA) com QR Code, pedidos, painel, financeiro e agente (Enterprise). React + Vite, Netlify Functions + Neon Postgres, checkout InfinitePay sem chave API.",
   "engines": {
     "node": ">=18"
   },
@@ -18,7 +18,7 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "dev": "vite",
-    "build": "vite build && test -f dist/vendor/qrcode.js && test -f dist/app.js",
+    "build": "vite build && test -f dist/vendor/qrcode.js && test -f dist/app.js && test -f dist/manifest.webmanifest && test -f dist/sw.js && test -f dist/offline.html && test -f dist/icons/icon-192.png && test -f dist/icons/icon-512.png && test -f dist/icons/maskable-512.png && test -f dist/icons/apple-touch-icon.png",
     "preview": "vite preview"
   },
   "version": "2.0.0"

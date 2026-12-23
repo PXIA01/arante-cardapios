@@ -1,9 +1,9 @@
 # Arante Softweres — Cardápios Inteligentes (Netlify)
-# Frontend React/Vite em src/ (public/ só vendor/qrcode.js) + API em Functions (lib/app.js).
+# Frontend React/Vite em src/ + PWA em public/ (manifest, sw.js, offline, icons, vendor/qrcode.js) + API em Functions (lib/app.js).
 # Variáveis no painel da Netlify (nunca no código):
 #   DATABASE_URL          (obrigatória em produção, Neon Postgres)
 #   INFINITEPAY_HANDLE    (handle da plataforma; padrão: arantedev)
-#   PUBLIC_URL            (ex.: https://arante-softwere-cardapios-2.netlify.app)
+#   PUBLIC_URL            (ex.: https://arante-softwere-cardapio-inteligente.netlify.app)
 #   NODE_ENV=production, COOKIE_SECURE=1, TZ_NAME=America/Boa_Vista
 [build]
   # Vite gera dist/ e copia public/vendor/qrcode.js; falha se QR sumir.
@@ -49,5 +49,23 @@
     Cache-Control = "public, max-age=300, stale-while-revalidate=3600"
 [[headers]]
   for = "/vendor/*"
+  [headers.values]
+    Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Content-Type = "application/manifest+json; charset=utf-8"
+[[headers]]
+  for = "/offline.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+[[headers]]
+  for = "/icons/*"
   [headers.values]
     Cache-Control = "public, max-age=604800, stale-while-revalidate=86400"
