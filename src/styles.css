@@ -367,3 +367,18 @@ a.active .ico-nav,button:hover .ico-nav,a:hover .ico-nav{color:var(--gold-2)}
 @keyframes skeleton-shine{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.skeleton-line,.skeleton-card{animation:none}}
 .kcard,.qr-card{content-visibility:auto;contain-intrinsic-size:auto 220px}
+
+/* ---------- PWA: botão Baixar app + ajuda de instalação ---------- */
+.install-app{position:fixed;left:1rem;bottom:calc(5.9rem + env(safe-area-inset-bottom));z-index:56;display:flex;align-items:stretch;filter:drop-shadow(0 14px 30px rgba(0,0,0,.5))}
+.install-app-btn{display:inline-flex;align-items:center;gap:.5rem;border:1px solid var(--gold);border-radius:99px 0 0 99px;padding:.72rem .55rem .72rem 1.05rem;background:linear-gradient(150deg,var(--gold-2),var(--gold));color:#1d1608;font-weight:900;font-size:.92rem;cursor:pointer}
+.install-app-x{border:1px solid var(--gold);border-left:0;border-radius:0 99px 99px 0;padding:.72rem .8rem .72rem .35rem;background:linear-gradient(150deg,var(--gold-2),var(--gold));color:#1d1608;font-weight:900;font-size:1rem;line-height:1;cursor:pointer}
+.install-app-btn:focus-visible,.install-app-x:focus-visible{outline:3px solid var(--gold-2);outline-offset:2px}
+@media(max-width:640px){.install-app{left:12px;bottom:calc(5.7rem + env(safe-area-inset-bottom))}}
+.install-help-back{position:fixed;inset:0;background:rgba(5,4,2,.72);backdrop-filter:blur(4px);z-index:95;display:grid;place-items:end center}
+@media(min-width:720px){.install-help-back{place-items:center;padding:1.2rem}}
+.install-help{background:var(--bg-2);border:1px solid var(--border);border-radius:20px 20px 0 0;width:100%;max-height:92dvh;overflow-y:auto;padding:1.5rem;box-shadow:var(--shadow)}
+@media(min-width:720px){.install-help{border-radius:20px;max-width:480px}}
+.install-help-head{display:flex;gap:1rem;align-items:center;margin-bottom:1rem}
+.install-help-head img{border-radius:12px}
+.install-help-head .icon-btn{margin-left:auto}
+.install-steps{margin:.4rem 0 0 1.25rem;display:grid;gap:.55rem;color:var(--cream-2);line-height:1.5}
