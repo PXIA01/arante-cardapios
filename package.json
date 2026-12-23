@@ -18,7 +18,7 @@
     "start": "node server.js",
     "test": "node --test test/*.test.js",
     "dev": "vite",
-    "build": "vite build && test -f dist/vendor/qrcode.js && test -f dist/app.js && test -f dist/manifest.webmanifest && test -f dist/sw.js && test -f dist/offline.html && test -f dist/icons/icon-192.png && test -f dist/icons/icon-512.png && test -f dist/icons/maskable-512.png && test -f dist/icons/apple-touch-icon.png",
+    "build": "vite build && test -f dist/vendor/qrcode.js && test -f dist/app.js && test -f dist/manifest.webmanifest && test -f dist/sw.js && test -f dist/offline.html && test -f dist/icons/icon-192.png && test -f dist/icons/icon-512.png && test -f dist/icons/maskable-512.png && test -f dist/icons/apple-touch-icon.png && test -f dist/og-image.png",
     "preview": "vite preview"
   },
   "version": "2.0.0"
