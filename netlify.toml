@@ -1,15 +1,13 @@
 # Arante Softweres — Cardápios Inteligentes (Netlify)
-# Frontend estático em public/ + API em Functions (lib/app.js).
+# Frontend React/Vite em src/ (public/ só vendor/qrcode.js) + API em Functions (lib/app.js).
 # Variáveis no painel da Netlify (nunca no código):
 #   DATABASE_URL          (obrigatória em produção, Neon Postgres)
 #   INFINITEPAY_HANDLE    (handle da plataforma; padrão: arantedev)
-#   PUBLIC_URL            (ex.: https://arante-softwere-cardapio-inteligente.netlify.app)
+#   PUBLIC_URL            (ex.: https://arante-softwere-cardapios-2.netlify.app)
 #   NODE_ENV=production, COOKIE_SECURE=1, TZ_NAME=America/Boa_Vista
 [build]
-  # Copia o frontend para dist/, incluindo public/vendor/qrcode.js
-  # (qrcode-generator local, sem CDN — QR das mesas). O build falha se a
-  # biblioteca sumir, para não publicar QR quebrado em silêncio.
-  command = "mkdir -p dist && cp -R public/. dist/ && test -f dist/vendor/qrcode.js && test -f dist/app.js"
+  # Vite gera dist/ e copia public/vendor/qrcode.js; falha se QR sumir.
+  command = "npm run build"
   publish = "dist"
   functions = "netlify/functions"
 

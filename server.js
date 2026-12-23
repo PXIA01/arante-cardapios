@@ -2,7 +2,7 @@
 /**
  * Servidor local — Arante Softweres, Cardápios Inteligentes.
  * API JSON em /api/*, site oficial (Enterprise) em /site/:slug e arquivos
- * estáticos de public/ com fallback da SPA (/, /entrar, /cardapio/:slug,
+ * estáticos de dist/ (build React) ou public/ com fallback da SPA (/, /entrar, /cardapio/:slug,
  * /pagamento/retorno). Em produção a mesma API roda como Netlify Function
  * (netlify/functions/api.js) e a Netlify serve os estáticos.
  *
@@ -28,7 +28,8 @@ const MAX_BODY = 4 * 1024 * 1024;
 
 function createServer(options = {}) {
   const app = options.app || createApp(options);
-  const publicDir = path.resolve(options.publicDir || path.join(__dirname, 'public'));
+  const distDir = path.join(__dirname, 'dist');
+  const publicDir = path.resolve(options.publicDir || (fs.existsSync(path.join(distDir, 'index.html')) ? distDir : path.join(__dirname, 'public')));
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -71,7 +72,7 @@ function createServer(options = {}) {
         return res.end(payload);
       }
 
-      // Estáticos de public/ com fallback da SPA para index.html.
+      // Estáticos do build React (dist/) ou public/, fallback SPA index.html.
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         res.writeHead(405, { 'content-type': 'application/json; charset=utf-8' });
         return res.end(JSON.stringify({ error: 'method_not_allowed', message: 'Método não permitido.' }));
